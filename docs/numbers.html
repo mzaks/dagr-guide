@@ -147,7 +147,7 @@
 <div class="play" id="float">
   <div class="bar">
     <label>number <input type="text" name="n" value="21.5" aria-label="the number to write"></label>
-    <label>as <select name="w" aria-label="width"><option value="4" selected>f32</option><option value="8">f64</option></select></label>
+    <label>as <select name="w" aria-label="width"><option value="4" selected>f32</option><option value="8">f64</option><option value="h">f16</option><option value="b">bf16</option></select></label>
   </div>
   <div class="stage">
     <h3 class="cap" data-cap="ieee"></h3>
@@ -177,7 +177,44 @@
   <tr><td>anything else</td><td>its own bytes, unchanged</td><td><code>0.1</code>, <code>21.37</code></td></tr>
 </table>
 <p>The short forms cost one extra byte to say which of them was used. The last row costs nothing extra: there the field's label already says "plain bytes follow", a mechanism <a href="packed.html">chapter 6</a> explains. So a float in a packed node is never longer than its plain form, and often shorter.</p>
-<p>How often depends on the data. Measurements are usually untidy and take the last row. Numbers that people chose tend to be tidy: a price of 5, a volume of 0.5, a setting left at 0. Dagr also has the 16-bit float as a type of its own, <code>f16</code>, for data such as the weights of a machine-learning model where two bytes are enough.</p>
+<p>How often depends on the data. Measurements are usually untidy and take the last row. Numbers that people chose tend to be tidy: a price of 5, a volume of 0.5, a setting left at 0.</p>
+
+<h3>Two smaller floats</h3>
+<p>Some data does not need the precision of 32 bits, and there is a great deal of it: the weights of a machine-learning model are the usual example. Dagr has two 16-bit floats as types of their own. Choose them in the panel above and type <code>21.37</code> or <code>100000</code>.</p>
+<table>
+  <tr><th>type</th><th>exponent</th><th>fraction</th><th>what that means</th></tr>
+  <tr><td><code>f16</code></td><td>5 bits</td><td>10 bits</td><td>about three decimal digits, and nothing beyond 65504</td></tr>
+  <tr><td><code>bf16</code></td><td>8 bits</td><td>7 bits</td><td>about two decimal digits, and the whole range of an <code>f32</code></td></tr>
+</table>
+<ul>
+  <li><strong><code>f16</code></strong> is the half-precision float of IEEE 754. It spends its bits on precision and has little range: 100000 does not fit and becomes infinity.</li>
+  <li><strong><code>bf16</code></strong> is the upper half of an <code>f32</code>: the same sign and exponent, and the fraction rounded to its first seven bits. It keeps the range and gives up precision. Turning one back into an <code>f32</code> is appending two zero bytes, which is why hardware built for machine learning likes it.</li>
+  <li><strong>Unlike the short forms above, these lose something.</strong> That is why they are types you choose in the schema, and never something Dagr does on its own.</li>
+</ul>
+<p>In a packed node a 16-bit float is its two bytes. Only zero, the infinities and "not a number" get the one-byte form.</p>
+
+<h3>Lists of floats</h3>
+<p>Floats rarely come alone. A track, a signal, a row of prices: the usual case is a list. In the layouts built for fast access a list of floats is one plain block, element after element, and <a href="align.html">chapter 11</a> shows what can be done with such a block.</p>
+<p>In a packed node there are two ways to write the list, and the schema chooses.</p>
+
+<div class="play" id="floats">
+  <div class="bar">
+    <label>numbers <input type="text" name="list" value="0, 1, 2.5, 21.37, 0, 0" aria-label="numbers, separated by commas"></label>
+    <label>of <select name="w" aria-label="width"><option value="4" selected>f32</option><option value="8">f64</option></select></label>
+  </div>
+  <div class="sizes list" role="group" aria-label="how the elements are written"></div>
+  <div class="stage"><div class="hex" role="group" aria-label="the list as bytes"></div></div>
+  <div class="legend"><span><i class="k-size"></i>how long, how many, which way</span><span><i class="k-shape"></i>which form this element has</span><span><i class="k-number"></i>the element</span></div>
+  <div class="say" aria-live="polite"></div>
+</div>
+
+<ul>
+  <li><strong>Each element in its shortest form.</strong> This is the default. Every element is written like a single float, with one difference: there is no field label to carry the "plain bytes" mark, so an element that has no short form costs its own bytes and one more. Zeros and tidy numbers make the list small. Untidy ones make it one byte per element larger than it had to be.</li>
+  <li><strong>Plain bytes.</strong> Mark the field <code>raw</code> in the schema and every element is its four or eight bytes. Nothing is saved on a zero and nothing is added to a measurement. The elements all have the same size, so the hundredth is found by multiplying, and the whole list can be copied in one go.</li>
+  <li><strong>The list says which it is.</strong> The mode is written next to the count, so a reader needs no schema to tell them apart, and a schema may change its mind later without breaking old data.</li>
+</ul>
+<p>The first suits lists that are mostly empty or mostly round. The second suits coordinates, samples and embeddings, which is to say most lists of floats that are long enough to matter.</p>
+
 
 <h2>Text</h2>
 <p>Text is a list of characters, and each character is a number: its Unicode code point. <code>A</code> is 65, <code>é</code> is 233, <code>ᛞ</code> (the rune Dagr is named after) is 5854, and <code>🙂</code> is 128,578. So writing text is the same problem again, a list of numbers that are mostly small and occasionally large, and the answer almost everyone has settled on is <strong>UTF-8</strong>.</p>
@@ -208,6 +245,8 @@
   <li>Find the smallest number that LEB128 writes in three bytes, and the smallest that V62 writes in four. Which comes first?</li>
   <li>Find a number where V62 is exactly twice the size of LEB128. Then find one where it is smaller.</li>
   <li>In the float panel, find a number between 1 and 2 that takes three bytes in a packed node as an <code>f32</code>, and one that takes four.</li>
+  <li>In the list panel, find the shortest list for which plain bytes are smaller. Then make a list of twenty zeros and compare.</li>
+  <li>Type <code>0.1</code> as <code>f32</code>, <code>f16</code> and <code>bf16</code>. Which is nearest, and which is furthest?</li>
   <li>Type <code>16777217</code> as an <code>f32</code>. What is stored, and why can a float not hold every whole number its size suggests?</li>
   <li>Type a family emoji such as <code>👨‍👩‍👧</code> into the text panel. How many characters does the panel count, and how many did you type?</li>
 </ol>
@@ -232,9 +271,10 @@
   }
   function spell(v) { return Object.is(v, -0) ? "-0" : String(v); }
   function show() {
-    var typed = parse(root.querySelector("[name=n]").value), width = +root.querySelector("[name=w]").value;
+    var typed = parse(root.querySelector("[name=n]").value), kind = root.querySelector("[name=w]").value;
     if (typed === null) { say.textContent = "Type a number such as 21.5, -0.001 or 6e23, or nan, inf, -inf."; return; }
-    var v = width == 4 ? Math.fround(typed) : typed, expBits = width == 4 ? 8 : 11, bits = width * 8;
+    if (kind == "h" || kind == "b") return show16(typed, kind == "b");
+    var width = +kind, v = width == 4 ? Math.fround(typed) : typed, expBits = width == 4 ? 8 : 11, bits = width * 8;
     // Shown highest byte first, so that sign, exponent and fraction read left to right.
     drawBytes(root.querySelector("[data-of=ieee]"), Floats.raw(v, width).reverse(), function (at, bit) {
       var n = at * 8 + (7 - bit);
@@ -250,6 +290,64 @@
     var full = isFinite(v) && width == 8 ? v.toPrecision(25).replace(/(\.\d*?)0+($|e)/, "$1$2") : spell(v);
     say.textContent = (exact ? spell(v) + " is stored exactly." : "Stored: " + full + ", the nearest " + bits + "-bit number to " + spell(typed) + ".") +
       " Packed: " + p.says + ". " + (out.length < width ? plural(width - out.length, "byte") + " saved." : "Nothing saved, nothing lost.");
+  }
+  function show16(typed, brain) {
+    var bits = brain ? Floats.toBrain(Math.fround(typed)) : Floats.toHalf(Math.fround(typed));
+    var v = brain ? Floats.fromBrain(bits) : Floats.fromHalf(bits), expBits = brain ? 8 : 5;
+    drawBytes(root.querySelector("[data-of=ieee]"), [bits >> 8, bits & 255], function (at, bit) {
+      var n = at * 8 + (7 - bit);
+      return n == 0 ? "sgn" : n <= expBits ? "exp" : "";
+    });
+    var p = Floats.packed16(typed, brain), out = p.raw ? p.payload : [p.code];
+    drawBytes(root.querySelector("[data-of=packed]"), out, function (at) { return !p.raw ? "ctl" : ""; });
+    root.querySelector("[data-cap=ieee]").textContent = "As the processor holds it: 16 bits, shown highest byte first";
+    root.querySelector("[data-cap=packed]").textContent = "In a packed Dagr node: " + plural(out.length, "byte");
+    say.textContent = (Object.is(v, typed) || isNaN(typed) ? spell(v) + " is stored exactly." :
+      "Stored: " + spell(v) + ", the nearest " + (brain ? "bf16" : "f16") + " to " + spell(typed) + (isFinite(v) ? "." : ": it is out of range.")) +
+      " Packed: " + p.says + ".";
+  }
+  root.addEventListener("input", show); show();
+})();
+
+// A list of floats in a packed node: each element at its shortest, or plain bytes.
+(function () {
+  var root = document.getElementById("floats"), say = root.querySelector(".say"), hex = root.querySelector(".hex");
+  var list = root.querySelector(".sizes"), plain = false;
+  function number(text) {
+    text = text.trim().toLowerCase();
+    if (text == "nan") return NaN;
+    if (/^[+-]?inf(inity)?$/.test(text)) return text[0] == "-" ? -Infinity : Infinity;
+    return /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/.test(text) ? Number(text) : null;
+  }
+  function show() {
+    var width = +root.querySelector("[name=w]").value;
+    var values = root.querySelector("[name=list]").value.split(",").map(number).filter(function (v) { return v !== null; }).slice(0, 40);
+    var both = [Floats.array(values, width, false), Floats.array(values, width, true)];
+    var most = Math.max(both[0].bytes.length, both[1].bytes.length, 1);
+    list.textContent = "";
+    [["each element in its shortest form", false], ["plain bytes: the field is marked raw", true]].forEach(function (f, i) {
+      var b = document.createElement("button"), by = {}, track = "";
+      both[i].regions.forEach(function (r) { by[r.kind] = (by[r.kind] || 0) + r.stop - r.start; });
+      ["size", "shape", "number"].forEach(function (k) { if (by[k]) track += '<i class="k-' + k + '" style="width:' + 100 * by[k] / most + '%"></i>'; });
+      b.type = "button"; b.setAttribute("aria-pressed", f[1] == plain);
+      b.innerHTML = "<span>" + f[0] + '</span><span class="n">' + plural(both[i].bytes.length, "byte") + '</span><span class="track">' + track + "</span>";
+      b.addEventListener("click", function () { plain = f[1]; show(); });
+      list.appendChild(b);
+    });
+    var shown = both[plain ? 1 : 0];
+    hex.textContent = "";
+    shown.regions.forEach(function (r) {
+      for (var at = r.start; at < r.stop; at++) (function (at) {
+        var b = document.createElement("button"), byte = shown.bytes[at], h = (byte < 16 ? "0" : "") + byte.toString(16);
+        b.type = "button"; b.textContent = h; b.className = "k-" + r.kind;
+        b.setAttribute("aria-label", "byte " + at + ", " + h + ", " + r.text);
+        ["mouseenter", "focus", "click"].forEach(function (e) { b.addEventListener(e, function () { say.textContent = "byte " + at + " = " + h + ": " + r.text + "."; }); });
+        hex.appendChild(b);
+      })(at);
+    });
+    var a = both[0].bytes.length, c = both[1].bytes.length;
+    say.textContent = plural(values.length, "number") + ": " + plural(a, "byte") + " with each at its shortest, " + plural(c, "byte") + " as plain bytes. " +
+      (a < c ? "Here the short forms win." : a > c ? "Here plain bytes win." : "Here it makes no difference.") + " Point at a byte.";
   }
   root.addEventListener("input", show); show();
 })();
