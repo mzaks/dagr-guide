@@ -16,6 +16,7 @@ var CHAPTERS = [
   ["Data without a fixed shape, next to CBOR", "values.html"],
   ["Headers, and a token you can trust", "token.html"],
   ["DataSink: data that keeps arriving", "sink.html"],
+  ["A log that proves its own history", "attest.html"],
   ["Alignment: where exactly the bytes sit", "align.html"],
   ["SharedBuffer: memory two programs share", "shared.html"]
 ];

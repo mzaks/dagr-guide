@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A log that proves its own history</title>
+<meta name="description" content="Can a reader tell whether a log was changed after it was written? A DataSink can carry signed checkpoints between its records and a seal at its end. How that works, a verifier you can try to fool, and the one thing no log can prove about itself. The thirteenth chapter of a guide to Dagr.">
+<link rel="icon" href="logo.png" type="image/png">
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<header class="top">
+  <div class="in">
+    <div class="crumbs"><a href="./"><img src="logo.png" alt="Dagr"></a><span>A guide to binary formats, and to Dagr</span><span class="draft">draft</span></div>
+    <p class="badge"><b>13</b> Chapter thirteen</p>
+    <h1>A log that proves <em>its own history</em></h1>
+    <p class="lead">An audit log records who did what. Sooner or later someone asks whether the log itself can be believed: was a line changed, or removed, after it was written? This chapter puts the last two together, the signature of chapter 11 and the stream of chapter 12, and is as much about what cannot be proved as about what can.</p>
+  </div>
+</header>
+<main>
+
+<h2>Why one signature is not enough</h2>
+<p><a href="token.html">Chapter 11</a> signed a token: one small piece of data, finished before it was signed. A log is never finished, and that breaks the obvious ideas.</p>
+<ul>
+  <li><strong>Sign the whole file.</strong> That works only once the file is closed, and checking it means reading all of it. A log is read while it is being written, and usually only its latest part.</li>
+  <li><strong>Sign every record.</strong> Then a changed record is caught. A deleted one is not: the records that remain are all correctly signed. Neither are two records that changed places.</li>
+</ul>
+<p>What has to be signed is the stream itself: these bytes, in this order, with nothing missing between them. And it has to be done as the log grows.</p>
+
+<h2>Records about the records</h2>
+<p>The answer is to put, between the events, records of another kind that say something about the bytes before them. Dagr calls them meta records. A sink declares them in a list of their own:</p>
+
+<pre class="code" data-lang="python">AuditLog = DataSink("AuditLog",
+    node_types=[
+        Node("Event", fields=[
+            "ts"      >> t.u64 >> required,
+            "actor"   >> t.utf8 >> required,
+            "action"  >> t.ref("Action") >> required,
+            "target"  >> t.utf8,
+            "details" >> t.utf8,
+        ]),
+        Enum("Action", ["login", "logout", "read", "write", "delete", "grant", "revoke"]),
+    ],
+    meta_types=[
+        Node("Checkpoint", fields=[...]),
+        Node("Seal", fields=[...]),
+    ],
+    doubly_linked=True,
+)</pre>
+
+<p>This is all Dagr itself contributes, and it is little on purpose.</p>
+<ul>
+  <li><strong>Meta records are ordinary records.</strong> They have a kind and a length like every record in <a href="sink.html">chapter 12</a>. Their kinds are numbered from a range of their own, far from the others, so adding one never renumbers your events.</li>
+  <li><strong>A reader that does not care steps over them</strong>, by their length, as it would over any kind it does not know. A log with checkpoints in it is still a plain log to an old program.</li>
+  <li><strong>The writer and the reader hand your code the exact bytes of each record</strong>, and where in the stream they are. A signature is over bytes, so this is the part that matters.</li>
+  <li><strong>Dagr brings no cryptography and decides nothing.</strong> What a checkpoint contains, how it is signed and what a verifier accepts is your code. What follows is a recipe that Dagr's specification works out in detail. It is advice, and not part of the format.</li>
+</ul>
+
+<h2>Checkpoints</h2>
+<p>Every few events the writer adds a checkpoint. A checkpoint says: "the stretch of the stream that ends right here, and began so many bytes back, had this hash", and signs that statement.</p>
+<p>Build a log below. Then choose a checkpoint to see which records it vouches for.</p>
+
+<div class="play" id="log">
+  <div class="bar">
+    <button type="button" data-do="add">add an event</button>
+    <button type="button" data-do="back">remove the last</button>
+    <label>a checkpoint every <select name="every" aria-label="events between checkpoints"><option>2</option><option selected>3</option><option>4</option></select> events</label>
+    <label>each covering the last <select name="overlap" aria-label="how many periods a checkpoint covers"><option>1</option><option selected>2</option><option>3</option></select> periods</label>
+    <label><input type="checkbox" name="seal"> close the log with a seal</label>
+  </div>
+  <div class="stage">
+    <div class="recs" role="group" aria-label="the records of the log, in order"></div>
+    <h3 class="cap" data-cap="one"></h3>
+    <div class="hex" role="group" aria-label="the bytes of the chosen record"></div>
+  </div>
+  <div class="legend"><span><i class="k-shape"></i>kind of record, and field tags</span><span><i class="k-size"></i>lengths</span><span><i class="k-number"></i>numbers</span><span><i class="k-text"></i>text</span><span><i class="k-pointer"></i>hashes and signatures</span><span><i class="k-frame"></i>the length again, for reading from the end</span></div>
+  <div class="say" aria-live="polite"></div>
+</div>
+
+<ul>
+  <li><strong>A checkpoint covers what is before it, never itself.</strong> Its stretch ends where its own bytes begin. So everything it signs exists when it is written, and nothing has to be filled in afterwards.</li>
+  <li><strong>The stretches overlap.</strong> With "the last 2 periods", each checkpoint reaches back past the checkpoint before it, to the one before that. Every event is then vouched for twice, and each checkpoint vouches for the one before it, bytes and all.</li>
+  <li><strong>Each checkpoint carries the signature of the one before.</strong> That makes them a chain. A checkpoint cannot be dropped or replaced without the next one noticing.</li>
+  <li><strong>It counts as well as hashes.</strong> A checkpoint says how many bytes back its stretch begins and how many records are in it. A verifier checks that the two agree with the stream before it looks at any signature.</li>
+  <li><strong>What is signed is a short statement, not the stretch.</strong> The stretch is hashed, and the signature is over the hash together with every other field of the checkpoint. The writer keeps a few running hashes and never has to hold on to the bytes.</li>
+</ul>
+
+<h3>The seal</h3>
+<p>Tick "close the log with a seal". A seal is one last record: how many records and bytes came before it, a hash of all of them, the last checkpoint's signature, and a signature over those. It says something no checkpoint can say: <em>this is the end</em>.</p>
+
+<h2>Try to change the past</h2>
+<p>Here is a finished log and a verifier. The verifier knows two things that it did not get from the log: the key, and which log this is supposed to be. Change the log and see what it says.</p>
+
+<div class="play" id="attack">
+  <div class="bar">
+    <button type="button" data-do="change">change a byte of event 2</button>
+    <button type="button" data-do="delete">delete event 4</button>
+    <button type="button" data-do="swap">swap events 1 and 2</button>
+    <button type="button" data-do="forge">add an event of your own</button>
+  </div>
+  <div class="bar">
+    <button type="button" data-do="cut">cut the log off after its first checkpoint</button>
+    <button type="button" data-do="unseal">cut off only the seal</button>
+    <button type="button" data-do="other">hand over another log's bytes</button>
+    <button type="button" data-do="reset">start again</button>
+  </div>
+  <div class="bar">
+    <label><input type="checkbox" name="sealed" checked> the log was sealed</label>
+    <label><input type="checkbox" name="require"> the verifier was told this log is finished</label>
+  </div>
+  <div class="stage">
+    <div class="recs" role="group" aria-label="the records of the log, with the verifier's verdict on each"></div>
+    <ol class="steps" aria-live="polite"></ol>
+  </div>
+  <div class="legend"><span><i class="k-number"></i>vouched for</span><span><i class="k-frame"></i>nothing vouches for it</span><span><i class="k-pointer"></i>where the verifier refused</span><span>faded: not looked at</span></div>
+  <div class="say" aria-live="polite"></div>
+</div>
+
+<ul>
+  <li><strong>A changed byte, a deleted record, two records swapped, a record added</strong>: each is caught at the next checkpoint. Its hash is over the bytes in their order, so any of these changes it. When a record was added or removed, the count of bytes is wrong as well, and the verifier sees that before it hashes anything.</li>
+  <li><strong>Bytes from another log are refused</strong> although every signature in them is genuine. The name of the log is part of what each checkpoint signs, and the verifier uses the name it was told, not one it reads from the file.</li>
+  <li><strong>The verifier reads from the front and never goes back.</strong> It keeps a few running hashes and can check a log as it arrives, without holding it.</li>
+</ul>
+
+<h2>What no log can prove about itself</h2>
+<p>Now untick both boxes, so that the log is still open, and press "cut the log off after its first checkpoint". The verifier accepts what is left. It is right to: what is left is a correct log that happens to be shorter. Every signature in it points backwards, at bytes that existed when it was made. Nothing in a log can vouch for what was written after it.</p>
+<ul>
+  <li><strong>No log, in any format, can detect that its own end was cut off.</strong> This is not a gap in the recipe. A count of records inside a checkpoint does not help either: "a thousand so far" is still true of the shorter file.</li>
+  <li><strong>A seal helps only if someone insists on it.</strong> An attacker cuts off the seal along with the tail, and the file looks like a log that is still open. Tick "the log was sealed", then "cut off only the seal": accepted. Now tick "the verifier was told this log is finished" as well: refused. The seal forges nothing and proves nothing by being there. It lets a verifier who knows the log is complete demand it. That knowledge comes from outside: a file that was rotated out, an archive of last year, a later file that continues this one.</li>
+  <li><strong>The newest records have no signature yet.</strong> Events after the last checkpoint can be changed or dropped freely, until the next checkpoint is written. A careful reader shows them as unconfirmed. A careful writer adds a checkpoint every few seconds as well as every few events.</li>
+  <li><strong>For more, something outside the log must remember.</strong> Publish the latest signature somewhere the attacker cannot reach: another machine, a newspaper, a public ledger. This is why the public logs that browsers rely on for certificates publish signed summaries and have others countersign them.</li>
+</ul>
+<p>It also does not help against the one who holds the key. A log signed by its writer shows that nobody <em>else</em> changed it. And nothing here hides anything: the events are as readable as before.</p>
+
+<h2>What it costs</h2>
+<ul>
+  <li><strong>Bytes.</strong> Choose a checkpoint in the first panel: it is about ninety bytes, most of them its own signature and the previous one, 32 bytes each. One for every three events, as in the panel, is far too many for real use. One for every few hundred makes it a rounding error.</li>
+  <li><strong>Hashing.</strong> Every byte is hashed once for each stretch that covers it, and once more for the seal. With "the last 2 periods" that is three times. Hashing is fast, and it is still the main cost of writing such a log.</li>
+  <li><strong>One writer.</strong> The hashes depend on the exact order of the bytes, so the records have to pass through one place that sees them all.</li>
+  <li><strong>Care.</strong> The details of what exactly is signed are where such schemes go wrong, quietly. Dagr's <a href="https://codeberg.org/mzaks/dagr/src/branch/main/spec/35-attesting-a-data-sink.md">specification</a> spends most of its length on them, and there is a complete example, <a href="https://codeberg.org/mzaks/dagr/src/branch/main/examples/audit_log">an audit log</a>, in six languages that all write the same bytes.</li>
+</ul>
+
+<h2>Next to the usual ways</h2>
+<ul>
+  <li><strong>A hash chain.</strong> Each record contains the hash of the one before it. Git's history works like this, and so do blockchains. Changing anything changes every hash after it. It needs a signature somewhere to mean anything, and it puts a hash in every record. Checkpoints are the same idea with the hashes gathered into occasional records, so that the events themselves stay as they were.</li>
+  <li><strong>A tree of hashes.</strong> The public certificate logs arrange their hashes as a tree. That gives something this recipe does not have: a short proof that one particular record is in the log, without the rest of it. It is the right tool when many strangers each care about one entry.</li>
+  <li><strong>Signing the file when it is closed.</strong> Simple, and enough for archives. It says nothing while the log is being written.</li>
+</ul>
+
+<div class="note">
+  <p><strong>What these panels are.</strong></p>
+  <ul>
+    <li><strong>The bytes and the signatures are real.</strong> The schema is that of the audit-log example in Dagr's repository, and the checkpoints and seals follow its recipe exactly. The page's writer is checked against that example's reference implementation: the streams are identical. Its verifier is checked too, against the reference verifier, on logs with records deleted, swapped, repeated, cut off at every byte, and with single bytes changed.</li>
+    <li><strong>The signatures are HMAC-SHA256</strong>, as in chapter 11, with a key that is in the page and therefore no secret. A real log would more likely use a signature that can be checked without the key that made it.</li>
+    <li><strong>The settings are chosen to be seen</strong>: a checkpoint every three events is for the picture.</li>
+  </ul>
+</div>
+
+<h2>Try it</h2>
+<ol>
+  <li>In the first panel, set "each covering the last 1 periods". Choose the second checkpoint. Which records does it vouch for, and what now connects it to the first?</li>
+  <li>Add events one at a time and watch for the moment a checkpoint appears. How many events can be unconfirmed at most?</li>
+  <li>In the second panel, change a byte of event 2. Which checkpoint notices, and what would have happened had the log ended before that checkpoint was written?</li>
+  <li>Delete event 4. The verifier complains about a count and never gets to a signature. Why is it good that the cheap check comes first?</li>
+  <li>With the log sealed and the verifier told nothing, find every attack that still succeeds. What do they have in common?</li>
+  <li>You archive last month's log. Which box describes the verifier you should use for it, and how does that verifier know?</li>
+</ol>
+
+<h2>What comes next</h2>
+<p><a href="align.html">Chapter 14</a> goes back to a single value and asks where exactly its bytes sit in memory. Some code, the kind that processes many numbers at once on a processor or a graphics card, insists on data at particular addresses. It is about alignment.</p>
+
+<nav class="chapters" data-here="attest.html" aria-label="Chapters"></nav>
+</main>
+
+<script src="guide.js"></script>
+<script src="token.js"></script>
+<script src="attest.js"></script>
+<script>
+function hexOf(byte) { return (byte < 16 ? "0" : "") + byte.toString(16); }
+var KEY = { key: "a key for the guide", keyId: "k1", streamId: "door-log" };
+var SAMPLE = [["ada", 0, null], ["grace", 2, "door 3"], ["ada", 3, "ledger"], ["alan", 4, "old key"], ["grace", 5, "alan"],
+              ["ada", 2, "door 3"], ["alan", 3, "ledger"], ["grace", 1, null], ["ada", 6, "alan"], ["alan", 0, null],
+              ["grace", 3, "door 7"], ["ada", 1, null]];
+function sample(n) {
+  return SAMPLE.slice(0, n).map(function (s, i) { return { ts: 1700000000000 + i * 60000, actor: s[0], action: s[1], target: s[2] }; });
+}
+function label(typeId, values, n) {
+  if (typeId == Attest.CHECKPOINT) return "checkpoint " + values.seq;
+  if (typeId == Attest.SEAL) return "seal";
+  return n + ". " + values.actor + " " + Attest.ACTIONS[values.action] + (values.target ? " " + values.target : "");
+}
+// The records of a log as a row of cards. `cls(i)` gives each card its classes.
+function cards(into, items, cls, pick) {
+  into.textContent = "";
+  items.forEach(function (it, i) {
+    var b = document.createElement(pick ? "button" : "span");
+    if (pick) b.type = "button";
+    b.textContent = it.label; b.className = "rec " + it.kind + " " + cls(i);
+    if (pick) b.addEventListener("click", function () { pick(i); });
+    into.appendChild(b);
+  });
+}
+
+// Building a log: events, checkpoints over stretches of them, a seal.
+(function () {
+  var root = document.getElementById("log"), say = root.querySelector(".say"), hex = root.querySelector(".hex");
+  var count = 7, chosen = null;
+  function show() {
+    var o = { every: +root.querySelector("[name=every]").value, overlap: +root.querySelector("[name=overlap]").value,
+              seal: root.querySelector("[name=seal]").checked, key: KEY.key, keyId: KEY.keyId, streamId: KEY.streamId };
+    var log = Attest.build(sample(count), o), n = 0;
+    var items = log.records.map(function (r) {
+      return { label: label(r.typeId, r.values, r.typeId == 0 ? ++n : 0), kind: r.typeId == 0 ? "event" : r.typeId == Attest.SEAL ? "seal" : "check" };
+    });
+    if (chosen !== null && chosen >= items.length) chosen = null;
+    var r = chosen === null ? null : log.records[chosen], from = -1;
+    if (r && r.typeId == Attest.CHECKPOINT) from = r.start - r.values.back_span;
+    if (r && r.typeId == Attest.SEAL) from = 0;
+    cards(root.querySelector(".recs"), items, function (i) {
+      if (i === chosen) return "on";
+      return from >= 0 && log.records[i].start >= from && log.records[i].start < r.start ? "in" : "";
+    }, function (i) { chosen = chosen === i ? null : i; show(); });
+    hex.textContent = "";
+    var cap = root.querySelector("[data-cap=one]");
+    if (!r) {
+      cap.textContent = "";
+      var checks = log.records.filter(function (x) { return x.typeId == Attest.CHECKPOINT; }).length;
+      var tail = 0; for (var i = log.records.length - 1; i >= 0 && log.records[i].typeId == 0; i--) tail++;
+      say.textContent = plural(count, "event") + ", " + plural(checks, "checkpoint") + (o.seal ? " and a seal" : "") + ": " + plural(log.bytes.length, "byte") + ". " +
+        (o.seal ? "The seal vouches for everything." : tail ? plural(tail, "event") + " at the end " + (tail == 1 ? "has" : "have") + " no checkpoint after " + (tail == 1 ? "it" : "them") + " yet." : "Every event has a checkpoint after it.") + " Choose a record.";
+      return;
+    }
+    cap.textContent = "The bytes of \"" + items[chosen].label + "\": " + (r.stop - r.start);
+    var bytes = log.bytes.slice(log.start + r.start, log.start + r.stop);
+    r.regions.forEach(function (g) {
+      for (var at = g.start; at < g.stop; at++) (function (at) {
+        var b = document.createElement("button"), h = hexOf(bytes[at]);
+        b.type = "button"; b.textContent = h; b.className = "k-" + g.kind;
+        b.setAttribute("aria-label", "byte " + at + ", " + h + ", " + g.text);
+        ["mouseenter", "focus", "click"].forEach(function (e) { b.addEventListener(e, function () { say.textContent = "byte " + at + " = " + h + ": " + g.text + "."; }); });
+        hex.appendChild(b);
+      })(at);
+    });
+    var inside = log.records.filter(function (x) { return from >= 0 && x.start >= from && x.start < r.start; }).length;
+    say.textContent = r.typeId == Attest.CHECKPOINT
+      ? "Checkpoint " + r.values.seq + " vouches for the " + plural(inside, "record") + " outlined above: the " + r.values.back_span + " bytes before it" +
+        (r.values.prev_signature ? ", and it carries the signature of checkpoint " + (r.values.seq - 1) + "." : ". It is the first, so it carries no earlier signature.")
+      : r.typeId == Attest.SEAL ? "The seal vouches for all " + r.values.total_records + " records before it, " + r.values.total_bytes + " bytes, and says the log ends here."
+      : "An event: " + plural(r.stop - r.start, "byte") + ". It says nothing about any other record.";
+  }
+  root.querySelector("[data-do=add]").addEventListener("click", function () { if (count < SAMPLE.length) count++; chosen = null; show(); });
+  root.querySelector("[data-do=back]").addEventListener("click", function () { if (count > 0) count--; chosen = null; show(); });
+  root.addEventListener("input", function () { chosen = null; show(); });
+  show();
+})();
+
+// A finished log, a verifier, and ways to change the past.
+(function () {
+  var root = document.getElementById("attack"), say = root.querySelector(".say"), steps = root.querySelector(".steps");
+  var bytes, did;
+  function fresh(streamId) {
+    return Attest.build(sample(8), { every: 3, overlap: 2, seal: root.querySelector("[name=sealed]").checked, key: KEY.key, keyId: KEY.keyId, streamId: streamId || KEY.streamId });
+  }
+  function reset() { bytes = fresh().bytes; did = "Nothing has been changed."; }
+  // The byte ranges of the records as they are now, and which of them are events.
+  function parts() {
+    var s = Attest.split(bytes), events = [];
+    s.records.forEach(function (r, i) { if (r.typeId == 0) events.push(i); });
+    return { head: bytes.slice(0, s.start), recs: s.records.map(function (r) { return r.raw; }), events: events, all: s.records };
+  }
+  function join(p, recs) { return p.head.concat.apply(p.head, recs); }
+  var DO = {
+    reset: reset,
+    change: function () { var p = parts(), r = p.all[p.events[1]]; if (!r) return; bytes[Attest.split(bytes).start + r.stop - 3] ^= 1; did = "One bit of event 2 was changed."; },
+    "delete": function () { var p = parts(), i = p.events[3]; if (i === undefined) return; p.recs.splice(i, 1); bytes = join(p, p.recs); did = "Event 4 was removed."; },
+    swap: function () { var p = parts(), a = p.events[0], b = p.events[1]; if (b === undefined) return; var t = p.recs[a]; p.recs[a] = p.recs[b]; p.recs[b] = t; bytes = join(p, p.recs); did = "Events 1 and 2 changed places."; },
+    forge: function () {
+      var p = parts(), mine = Attest.build([{ ts: 1700000000001, actor: "mallory", action: 5, target: "mallory" }], { every: 99, overlap: 1, key: "x", keyId: "x", streamId: "x" });
+      p.recs.splice(Math.min(1, p.recs.length), 0, mine.bytes.slice(mine.start)); bytes = join(p, p.recs); did = "An event was added: mallory grant mallory.";
+    },
+    cut: function () { var p = parts(), i = -1; p.all.forEach(function (r, n) { if (i < 0 && r.typeId == Attest.CHECKPOINT) i = n; }); if (i < 0) return; bytes = join(p, p.recs.slice(0, i + 1)); did = "Everything after the first checkpoint was cut off."; },
+    unseal: function () { var p = parts(), last = p.all[p.all.length - 1]; if (!last || last.typeId != Attest.SEAL) { did = "There is no seal to cut off."; return; } bytes = join(p, p.recs.slice(0, -1)); did = "The seal was cut off."; },
+    other: function () { bytes = fresh("payroll-log").bytes; did = "These are the bytes of another log, payroll-log, written with the same key."; }
+  };
+  function show() {
+    var v = Attest.verify(bytes, { key: KEY.key, keyId: KEY.keyId, streamId: KEY.streamId, requireSeal: root.querySelector("[name=require]").checked });
+    var s = Attest.split(bytes), n = 0, checks = 0;
+    var items = s.records.map(function (r) {
+      var kind = r.typeId == 0 ? "event" : r.typeId == Attest.SEAL ? "seal" : r.typeId == Attest.CHECKPOINT ? "check" : "event";
+      return { kind: kind, label: kind == "event" ? "event " + (++n) : kind == "seal" ? "seal" : "checkpoint " + (checks++) };
+    });
+    cards(root.querySelector(".recs"), items, function (i) { return "is-" + v.status[i]; });
+    steps.textContent = "";
+    v.steps.forEach(function (st) {
+      var li = document.createElement("li");
+      li.className = st.ok ? "ok" : "no"; li.textContent = st.text; steps.appendChild(li);
+    });
+    if (!v.steps.length) { var li = document.createElement("li"); li.className = "ok"; li.textContent = "An empty log. There is nothing to check."; steps.appendChild(li); }
+    say.textContent = did + " The verifier " + (v.ok ? "accepts the log" + (v.sealed ? ", complete and sealed." : v.after ? ", with " + plural(v.after, "record") + " at the end unconfirmed." : ", as far as it goes.") : "refuses it.");
+  }
+  root.querySelectorAll("[data-do]").forEach(function (b) { b.addEventListener("click", function () { DO[b.dataset.do](); show(); }); });
+  root.querySelector("[name=sealed]").addEventListener("input", function () { reset(); show(); });
+  root.querySelector("[name=require]").addEventListener("input", show);
+  reset(); show();
+})();
+</script>
+</body>
+</html>

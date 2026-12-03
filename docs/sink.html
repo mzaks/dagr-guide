@@ -113,7 +113,7 @@
 <h2>What a sink is not</h2>
 <ul>
   <li><strong>It is not a database.</strong> There is no index. Finding the record with a given value means reading records until you meet it. Nothing can be changed or deleted.</li>
-  <li><strong>It does not protect itself.</strong> A crash at the end is handled, as you saw. A byte damaged in the <em>middle</em> is not: if a length is wrong, the reader lands in the wrong place and everything after it is misread. Dagr has no checksums of its own. A sink can have a header like the one in <a href="token.html">chapter 11</a>, and it can carry records <em>about</em> the stream, such as a signature over everything before it, but what goes in them is yours to decide.</li>
+  <li><strong>It does not protect itself.</strong> A crash at the end is handled, as you saw. A byte damaged in the <em>middle</em> is not: if a length is wrong, the reader lands in the wrong place and everything after it is misread. Dagr has no checksums of its own. A sink can have a header like the one in <a href="token.html">chapter 11</a>, and it can carry records <em>about</em> the stream, such as a signature over everything before it. What goes in them is yours to decide, and <a href="attest.html">the next chapter</a> works one such design through.</li>
   <li><strong>It does not replace a message queue.</strong> A sink is a format for bytes in a file or on a connection. Who may write, who has read how far, and what happens when a disk is full are questions for the program around it.</li>
 </ul>
 
@@ -135,7 +135,7 @@
 </ol>
 
 <h2>What comes next</h2>
-<p><a href="align.html">Chapter 13</a> goes back to a single value and asks where exactly its bytes sit in memory. Some code, the kind that processes many numbers at once on a processor or a graphics card, insists on data at particular addresses. It is about alignment.</p>
+<p>A log is often the record of who did what, and then someone will ask whether the log itself can be believed. <a href="attest.html">Chapter 13</a> puts signed records into the stream, and finds out what they can and cannot prove.</p>
 
 <nav class="chapters" data-here="sink.html" aria-label="Chapters"></nav>
 </main>

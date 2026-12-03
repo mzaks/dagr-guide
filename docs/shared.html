@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SharedBuffer: memory two programs share</title>
-<meta name="description" content="Every format so far is written once and read afterwards. A Dagr SharedBuffer is the opposite: a fixed piece of memory in which every field has its place, changed where it lies while another program is reading it. What that gives up, and how a reader avoids seeing half an update. The fourteenth chapter of a guide to Dagr.">
+<meta name="description" content="Every format so far is written once and read afterwards. A Dagr SharedBuffer is the opposite: a fixed piece of memory in which every field has its place, changed where it lies while another program is reading it. What that gives up, and how a reader avoids seeing half an update. The fifteenth chapter of a guide to Dagr.">
 <link rel="icon" href="logo.png" type="image/png">
 <link rel="stylesheet" href="guide.css">
 </head>
@@ -12,7 +12,7 @@
 <header class="top">
   <div class="in">
     <div class="crumbs"><a href="./"><img src="logo.png" alt="Dagr"></a><span>A guide to binary formats, and to Dagr</span><span class="draft">draft</span></div>
-    <p class="badge"><b>14</b> Chapter fourteen</p>
+    <p class="badge"><b>15</b> Chapter fifteen</p>
     <h1>SharedBuffer: memory two programs <em>share</em></h1>
     <p class="lead">Everything so far was written once and read afterwards. This last chapter is about bytes that are never finished in another way: a piece of memory that one program keeps changing while another keeps reading it. There is nothing to send and nothing to decode. The bytes are the data.</p>
   </div>
@@ -50,7 +50,7 @@
 
 <ul>
   <li><strong>A change touches only its own bytes.</strong> Go from 100 rounds to 100000. Eight bytes are rewritten and the other 24 are not looked at. In a packed graph the value would have grown and everything behind it moved.</li>
-  <li><strong>Dagr chose the order.</strong> The schema lists <code>temperature</code> first, and the region starts with <code>rounds</code>. The widest fields go first, so that each sits at a multiple of its own size, as <a href="align.html">chapter 13</a> described, with as little <span class="key k-frame">padding</span> as possible.</li>
+  <li><strong>Dagr chose the order.</strong> The schema lists <code>temperature</code> first, and the region starts with <code>rounds</code>. The widest fields go first, so that each sits at a multiple of its own size, as <a href="align.html">chapter 14</a> described, with as little <span class="key k-frame">padding</span> as possible.</li>
   <li><strong>Small things share a byte.</strong> <code>running</code> is one bit. So is the mark that says whether <code>name</code> is set.</li>
   <li><strong>Text has a capacity.</strong> <code>cap(12)</code> reserves twelve bytes and a <span class="key k-size">length</span>. Type a longer name and it is cut. A short name leaves the rest of the room unused, and it is there all the same.</li>
 </ul>
@@ -146,7 +146,7 @@
 <p>That is the whole of Dagr: one schema language and three containers.</p>
 <ul>
   <li><strong>A graph</strong>, for a value that is built and then read, in four layouts you choose between for each type (chapters <a href="graphs.html">4</a> to <a href="tables.html">7</a>).</li>
-  <li><strong>A sink</strong>, for records that keep arriving (<a href="sink.html">chapter 12</a>).</li>
+  <li><strong>A sink</strong>, for records that keep arriving (chapters <a href="sink.html">12</a> and <a href="attest.html">13</a>).</li>
   <li><strong>A shared buffer</strong>, for memory that is changed where it lies.</li>
 </ul>
 <p>None of them is the best at everything, and the chapters tried to say where each loses. The next step is to write a schema of your own: the <a href="https://codeberg.org/mzaks/dagr">repository</a> has the tool, the specification and examples in every language Dagr generates.</p>

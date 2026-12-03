@@ -29,6 +29,11 @@ the `docs` folder of `main`). No build step for the pages themselves.
 - `sink.html` writes and reads a DataSink stream, plain and doubly linked (`docs/sink.js`,
   schema in `tools/events_schema.py`). `python3 tools/check_sink.py` compares the bytes and
   both readers with the reference implementation, every truncation included.
+- `attest.html` writes a DataSink that carries signed checkpoints and a seal, and verifies it
+  (`docs/attest.js`, over `token.js`'s SHA-256 and HMAC; the schema is Dagr's
+  `examples/audit_log/schema.py`). `python3 tools/check_attest.py` compares the streams and the
+  verifier's verdicts with that example's Python reference: records deleted, swapped, repeated,
+  every truncation, single bytes changed.
 - `align.html` writes a regular node whose list of floats is asked onto a boundary
   (`docs/align.js`, schema in `tools/sensor_schema.py`). `python3 tools/check_align.py` compares
   it with the reference writer for every boundary, with and without bytes in front.

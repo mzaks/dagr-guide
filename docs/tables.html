@@ -64,7 +64,7 @@
   <li><strong>The cheapest possible read.</strong> Cap'n Proto reads a number from a position it knew when the program was compiled. FlatBuffers and Dagr first look in a table, and Dagr then works out how wide a pointer is. Each step is small. They are still steps.</li>
   <li><strong>Nothing to encode.</strong> A Cap'n Proto message is built directly in the form in which it is sent. There is no writing step at the end, only handing over the memory.</li>
 </ul>
-<p>Dagr keeps one thing from this list where it matters most. A list of numbers in a regular node is a plain block of fixed-width values, and a schema can ask for such a block to be aligned, so that it can be handed to code that needs it that way. <a href="align.html">Chapter 13</a> is about that.</p>
+<p>Dagr keeps one thing from this list where it matters most. A list of numbers in a regular node is a plain block of fixed-width values, and a schema can ask for such a block to be aligned, so that it can be handed to code that needs it that way. <a href="align.html">Chapter 14</a> is about that.</p>
 
 <h2>Many records</h2>
 <p>One record is a poor measure, because a table is paid for once and used many times. Here is a list of people, each with a name, an age and a score, in each format. The sizes come from the formats' own tools.</p>
