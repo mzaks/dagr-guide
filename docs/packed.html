@@ -119,7 +119,7 @@
 <h2>Reading without decoding first</h2>
 <p>A Protocol Buffers message is normally turned into objects before a program reads anything from it. That is a pass over all of the bytes and an allocation for every string, list and inner message, whether or not the program wanted them.</p>
 <p>Dagr also generates accessors that read from the bytes as they are. Asking a packed node for a field walks its tags up to that field and returns the value, or a view of it, and builds nothing. That is what the monotonic order in the last panel is for.</p>
-<p>The cost is the walk. A packed node has no table, so every request for a field starts again from the front, and asking a packed list for element <code>i</code> walks <code>i</code> elements. Reading a list by index in a loop is therefore slow in a way that is easy to miss. The generated code offers iterators for that, which go through a list once. And for a node with many fields that you read at random, the table of the regular layout is the better choice, which is the subject of chapter 7.</p>
+<p>The cost is the walk. A packed node has no table, so every request for a field starts again from the front, and asking a packed list for element <code>i</code> walks <code>i</code> elements. Reading a list by index in a loop is therefore slow in a way that is easy to miss. The generated code offers iterators for that, which go through a list once. And for a node with many fields that you read at random, the table of the regular layout is the better choice, which is the subject of <a href="tables.html">chapter 7</a>.</p>
 <p>How much any of this matters in practice depends on the data and the language. The measurements, with the code that produces them, are in <a href="https://codeberg.org/mzaks/dagr/src/branch/main/benchmarks/proto_vs_dagr">the repository's benchmarks</a>.</p>
 
 <h2>Side by side</h2>
@@ -154,7 +154,7 @@
 </ol>
 
 <h2>What comes next</h2>
-<p>Chapter 7, not written yet, does the same for the regular layout and its relatives, FlatBuffers and Cap'n Proto: formats that spend bytes on tables and pointers so that a reader can go straight to what it wants.</p>
+<p><a href="tables.html">Chapter 7</a> does the same for the regular layout and its relatives, FlatBuffers and Cap'n Proto: formats that spend bytes on tables and pointers so that a reader can go straight to what it wants.</p>
 
 <nav class="chapters" data-here="packed.html" aria-label="Chapters"></nav>
 </main>

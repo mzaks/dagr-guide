@@ -10,7 +10,7 @@ var CHAPTERS = [
   ["Graphs, not trees", "graphs.html"],
   ["One graph, four layouts", "flavours.html"],
   ["Packed, next to Protocol Buffers", "packed.html"],
-  ["Regular, next to FlatBuffers and Cap'n Proto", null],
+  ["Regular, next to FlatBuffers and Cap'n Proto", "tables.html"],
   ["Data without a fixed shape", null],
   ["Headers, and a token", null],
   ["DataSink: data that keeps arriving", null],

@@ -206,3 +206,9 @@ svg.graph circle.out { fill: none; stroke-dasharray: 4 4; }
 /* Chapter 6: two buffers one above the other, each under its name. */
 .play h3.cap { margin: 0 0 8px; font: 700 0.86rem/1.3 system-ui, sans-serif; }
 .play .hex + h3.cap { margin-top: 18px; }
+
+/* Chapter 7: rows of sizes that are only read, not chosen. */
+.sizes .line { display: grid; grid-template-columns: 1fr auto; gap: 6px 8px; align-items: center;
+               font-size: 0.8rem; padding: 6px 8px; border: 1.5px solid var(--line); border-radius: 6px; }
+.play .stage.rows { padding: 0; }
+.play .stage.rows .sizes { border-bottom: 0; }

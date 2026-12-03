@@ -80,7 +80,7 @@ Node("Person", fields=[
   <li><strong>Vtables are shared too.</strong> Choose "most fields left out": the two people have the same fields present, so they use one vtable. In a list of ten thousand similar nodes the table is paid for once.</li>
   <li><strong>It is the largest of the four.</strong> The tables and pointers are bytes that are not your data, and numbers sit in fixed-width slots.</li>
 </ul>
-<p>This is the layout to start with when you do not know yet what your data will need. If you know FlatBuffers, it will look familiar; chapter 7 compares the two.</p>
+<p>This is the layout to start with when you do not know yet what your data will need. If you know FlatBuffers, it will look familiar; <a href="tables.html">chapter 7</a> compares the two.</p>
 
 <h2>Frozen: positions agreed in advance</h2>
 <p>Select <strong>frozen</strong>. The vtable is gone. In its place is one <span class="key k-shape">presence byte</span> with a bit for each optional field, and then the slots of the fields that are present, in schema order. Reader and writer both know the schema, so both can work out where everything is.</p>
@@ -138,7 +138,7 @@ Node("Person", fields=[...], frozen=True, packed=True)   # small, fixed, many of
 </ol>
 
 <h2>What comes next</h2>
-<p><a href="packed.html">Chapter 6</a> takes the packed layout and sets it beside Protocol Buffers, which made this style of encoding common. Chapter 7, not written yet, does the same for regular and FlatBuffers. <a href="numbers.html">Chapter 2</a> explains the LEB128 and V62 numbers you just met in the panel.</p>
+<p><a href="packed.html">Chapter 6</a> takes the packed layout and sets it beside Protocol Buffers, which made this style of encoding common. <a href="tables.html">Chapter 7</a> does the same for regular, FlatBuffers and Cap'n Proto. <a href="numbers.html">Chapter 2</a> explains the LEB128 and V62 numbers you just met in the panel.</p>
 
 <nav class="chapters" data-here="flavours.html" aria-label="Chapters"></nav>
 </main>

@@ -1,0 +1,3 @@
+table Person { name:string; age:ubyte = null; score:uint = null; }
+table Crowd { people:[Person]; }
+root_type Crowd;

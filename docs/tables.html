@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Regular, next to FlatBuffers and Cap'n Proto</title>
+<meta name="description" content="FlatBuffers, Cap'n Proto and Dagr's regular layout all let a program read data where it lies, without decoding it first. One record in all three, byte by byte, and what each spends to make that possible. The seventh chapter of a guide to Dagr.">
+<link rel="icon" href="logo.png" type="image/png">
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<header class="top">
+  <div class="in">
+    <div class="crumbs"><a href="./"><img src="logo.png" alt="Dagr"></a><span>A guide to binary formats, and to Dagr</span><span class="draft">draft</span></div>
+    <p class="badge"><b>7</b> Chapter seven</p>
+    <h1>Regular, next to FlatBuffers and <em>Cap'n Proto</em></h1>
+    <p class="lead">Some formats are meant to be read where they lie. No decoding, no objects: the program asks for a field and the answer comes straight out of the bytes it received. FlatBuffers and Cap'n Proto made that practical. Dagr's regular layout belongs to the same family, and disagrees with both about what the bytes should cost.</p>
+  </div>
+</header>
+<main>
+
+<h2>The bargain</h2>
+<p><a href="packed.html">Chapter 6</a> was about formats that are small and are walked from the front. This family makes the opposite trade. It spends bytes, on tables, pointers and padding, so that a reader can go directly to the one thing it wants and never touch the rest. That pays when the data is large and the reader wants little of it: one record out of a file of a million, a few fields of a message that is being passed along.</p>
+<p>Here is the person from <a href="records.html">chapter 3</a> again, in all three. Change the values, leave a field out, and choose a format.</p>
+
+<div class="play" id="one">
+  <div class="bar">
+    <label>name <input type="text" class="short" name="name" value="Ada" aria-label="name"></label>
+    <label><input type="checkbox" name="has-age" checked aria-label="age is present"> age <input type="text" class="short" name="age" value="36" inputmode="numeric" aria-label="age"></label>
+    <label><input type="checkbox" name="has-score" checked aria-label="score is present"> score <input type="text" class="short" name="score" value="1815" inputmode="numeric" aria-label="score"></label>
+  </div>
+  <div class="sizes list" role="group" aria-label="format"></div>
+  <div class="bar">
+    <span>a reader wants only:</span>
+    <span class="wants"></span>
+  </div>
+  <div class="stage"><div class="hex" role="group" aria-label="the bytes of the record"></div></div>
+  <div class="legend"></div>
+  <div class="say" aria-live="polite"></div>
+</div>
+
+<p>Eight bytes of data, and three quite different amounts of everything else. Each format has its reasons.</p>
+
+<h3>FlatBuffers: a table, and everything in its place</h3>
+<p>Select FlatBuffers. The record has a <span class="key k-shape">table</span> with one entry per field saying where that field is, and the record points at its table. Text lives outside the record, behind a <span class="key k-pointer">pointer</span>. Every pointer is four bytes and every table entry two, whatever they hold. Every value sits at an address that is a multiple of its own size, and <span class="key k-frame">padding</span> fills the gaps.</p>
+
+<h3>Cap'n Proto: no table at all</h3>
+<p>Select Cap'n Proto. There is no table. A record is a block of numbers followed by a block of pointers, and which bytes hold which field is fixed by the schema, as in the bare struct of chapter 3. Everything is measured in words of eight bytes: the numbers are padded to a whole word, a pointer is a whole word, the text is padded to whole words.</p>
+<p>Untick <code>score</code>. Nothing gets smaller. A field has its place whether it is set or not, and an unset field is zeros. Cap'n Proto's answer to all those zeros is a simple compression of its own, called packing, which the panel shows as a second size. The packed form is for storing and sending. It has to be unpacked again before anything can be read from it in place.</p>
+
+<h3>Dagr, regular: the table, without the fixed widths</h3>
+<p>Select Dagr. The idea is FlatBuffers': a table that says where each field is. The difference is that nothing has a fixed width that it does not need.</p>
+<ul>
+  <li><strong>A table entry is one byte</strong>, as long as the record is small enough for that, and two when it is not.</li>
+  <li><strong>A pointer is a V62</strong>, the number from <a href="numbers.html">chapter 2</a> that is one byte when the distance is short. Most distances are short.</li>
+  <li><strong>There is no padding</strong>, and no zero after the text.</li>
+</ul>
+
+<h2>What fixed widths buy</h2>
+<p>It would be easy to read that panel as "Dagr is smaller, so Dagr is better". The other two are not wasting those bytes. They are buying things with them, and Dagr's regular layout does without.</p>
+<ul>
+  <li><strong>Values where a processor likes them.</strong> A four-byte number at an address that is a multiple of four can be read by any processor in one step, and a whole record can be treated as a struct in memory. Dagr's values sit wherever they fall. Today's common processors read such values without complaint and at little cost, but it is a cost, and on small or older hardware it can be a large one.</li>
+  <li><strong>Changing a value in place.</strong> A number with a fixed width and a fixed position can be overwritten in the buffer. Both FlatBuffers and Cap'n Proto allow that. In Dagr a value's width can depend on the value, so a graph is written once and not edited afterwards.</li>
+  <li><strong>The cheapest possible read.</strong> Cap'n Proto reads a number from a position it knew when the program was compiled. FlatBuffers and Dagr first look in a table, and Dagr then works out how wide a pointer is. Each step is small. They are still steps.</li>
+  <li><strong>Nothing to encode.</strong> A Cap'n Proto message is built directly in the form in which it is sent. There is no writing step at the end, only handing over the memory.</li>
+</ul>
+<p>Dagr keeps one thing from this list where it matters most. A list of numbers in a regular node is a plain block of fixed-width values, and a schema can ask for such a block to be aligned, so that it can be handed to code that needs it that way. Chapter 11 is about that.</p>
+
+<h2>Many records</h2>
+<p>One record is a poor measure, because a table is paid for once and used many times. Here is a list of people, each with a name, an age and a score, in each format. The sizes come from the formats' own tools.</p>
+
+<div class="play" id="many">
+  <div class="bar">
+    <span>people:</span><span data-pick="n"></span>
+  </div>
+  <div class="bar">
+    <span data-pick="kind"></span>
+  </div>
+  <div class="stage rows"></div>
+  <div class="legend"><span><i class="k-text"></i>names, ages and scores themselves</span><span><i class="k-shape"></i>added by the format</span></div>
+  <div class="say" aria-live="polite"></div>
+</div>
+
+<ul>
+  <li><strong>The table is shared.</strong> In FlatBuffers and in Dagr, records with the same fields present all point at one table. A thousand people cost one table, not a thousand.</li>
+  <li><strong>What is left is paid per record.</strong> Pointers, padding, lengths. With fixed widths that comes to more than the data itself. With Dagr's it is somewhat less than half as much again.</li>
+  <li><strong>Leaving a field out.</strong> Choose "every second person has no score". FlatBuffers and Dagr shrink: those people get a second table and a shorter record. Plain Cap'n Proto does not change by a byte.</li>
+  <li><strong>Packing closes most of the gap.</strong> Packed Cap'n Proto comes close to Dagr's regular layout here. The difference is in what you can do with the bytes: Dagr's are read as they are, the packed ones are unpacked first.</li>
+</ul>
+
+<h2>Where a pointer can go</h2>
+<p>All three use pointers, and they differ on where a pointer is allowed to lead. After <a href="graphs.html">chapter 4</a> you know why that matters.</p>
+<ul>
+  <li><strong>FlatBuffers: forwards only.</strong> A pointer is an unsigned distance towards the end of the buffer. Two records may point at the same third one, so sharing is possible. Nothing can point back at something that contains it, so a cycle is not. The distance is 32 bits, which by default limits a buffer to two gigabytes.</li>
+  <li><strong>Cap'n Proto: a tree.</strong> Every object has one owner. Put the same object in two places and it is copied.</li>
+  <li><strong>Dagr: either way.</strong> A pointer to a node can lead forwards or backwards, so shared nodes and cycles are ordinary. Being a V62, it can also be as wide as eight bytes when a buffer is large enough to need it.</li>
+</ul>
+
+<h2>Growing the schema</h2>
+<ul>
+  <li><strong>FlatBuffers and Dagr's regular layout grow the same way</strong>: a new field is a new entry at the end of the table. Old readers never look at it. New readers of old data find the table too short and treat the field as absent. Fields may not be inserted, removed or reordered, the same rule as for Dagr's packed layout.</li>
+  <li><strong>Cap'n Proto numbers its fields</strong> (<code>@0</code>, <code>@1</code>) and lets a record's two blocks get longer. A pointer to a record says how long its blocks are, so an old reader ignores the extra and a new reader of an old, shorter record sees zeros.</li>
+</ul>
+
+<h2>Side by side</h2>
+<table>
+  <tr><th></th><th>FlatBuffers</th><th>Cap'n Proto</th><th>Dagr, regular</th></tr>
+  <tr><td>finding a field</td><td>table</td><td>fixed position</td><td>table</td></tr>
+  <tr><td>widths</td><td>fixed</td><td>fixed, in 8-byte words</td><td>as small as the value allows</td></tr>
+  <tr><td>padding</td><td>yes</td><td>yes</td><td>only where a schema asks</td></tr>
+  <tr><td>an absent field costs</td><td>a table entry</td><td>its full width</td><td>a table entry</td></tr>
+  <tr><td>shared records</td><td>yes</td><td>no</td><td>yes</td></tr>
+  <tr><td>cycles</td><td>no</td><td>no</td><td>yes</td></tr>
+  <tr><td>change a value in place</td><td>numbers</td><td>yes</td><td>no</td></tr>
+</table>
+<p>If you want memory you can treat as structs and edit, the first two are built for it. If you want data you can read in place that is also compact and may be a graph, that is the corner the regular layout is in. Reading speed is not in the table: the measurements, and the code behind them, are in <a href="https://codeberg.org/mzaks/dagr/src/branch/main/benchmarks">the repository's benchmarks</a>.</p>
+
+<div class="note">
+  <p><strong>What these panels are.</strong></p>
+  <ul>
+    <li><strong>The first computes its bytes in your browser.</strong> The FlatBuffers bytes are checked against <code>flatc</code>, the Cap'n Proto bytes, plain and packed, against <code>capnp</code>, and the Dagr bytes against Dagr's reference writer, over a few hundred records each: identical.</li>
+    <li><strong>The second shows sizes measured when this page was built</strong>, with <code>flatc</code>, <code>capnp</code> and Dagr's reference writer. They are sizes, not speeds, and they are the same on any machine.</li>
+    <li><strong>Each format is used plainly.</strong> FlatBuffers also has structs without tables, and both it and Cap'n Proto have options this chapter does not touch.</li>
+  </ul>
+</div>
+
+<h2>Try it</h2>
+<ol>
+  <li>In the first panel, find a name length at which Cap'n Proto grows by eight bytes at once. Why eight?</li>
+  <li>Ask for <code>score</code> in each format. Cap'n Proto's reader looks at no table. What does it know in advance that the other two have to look up?</li>
+  <li>In Dagr's bytes, point at the table entries and then at the byte where the record begins. How does the record find its table?</li>
+  <li>In the second panel, compare 1 person with 1000. Which format's cost for each person changes most, and why?</li>
+  <li>You need to store a family tree in which cousins marry. Which of the three can hold it without help from your program?</li>
+</ol>
+
+<h2>What comes next</h2>
+<p>Every format in the last two chapters needs a schema. Chapter 8, not written yet, is about data that has none: the JSON-shaped values that CBOR was made for, and how a format with a schema can still describe them.</p>
+
+<nav class="chapters" data-here="tables.html" aria-label="Chapters"></nav>
+</main>
+
+<script src="guide.js"></script>
+<script src="formats.js"></script>
+<script src="tables.js"></script>
+<script src="data/tables.js"></script>
+<script>
+var KINDS = [["number", "numbers"], ["text", "text"], ["size", "lengths and counts"],
+             ["pointer", "pointers"], ["shape", "tables"], ["frame", "padding and framing"]];
+function hexOf(byte) { return (byte < 16 ? "0" : "") + byte.toString(16); }
+function countKinds(out) {
+  var by = {};
+  out.regions.forEach(function (r) { by[r.kind] = (by[r.kind] || 0) + r.stop - r.start; });
+  return by;
+}
+
+// One person in the three formats that are read in place.
+(function () {
+  var root = document.getElementById("one"), say = root.querySelector(".say");
+  var hex = root.querySelector(".hex"), list = root.querySelector(".sizes"), wants = root.querySelector(".wants");
+  var FORMATS = [["flat", "FlatBuffers", function (f) { return Formats.flat(f); }],
+                 ["capnp", "Cap'n Proto", function (f) { return Tables.capnp(f); }],
+                 ["dagr", "Dagr, regular", function (f) { return Tables.dagr(f); }]];
+  var format = "dagr", want = "";
+
+  function fields() {
+    function number(name, most) {
+      var v = Enc.parse(root.querySelector("[name=" + name + "]").value);
+      return v === null || v < 0n ? 0 : Number(v > most ? most : v);
+    }
+    return [
+      { name: "name", type: "text", number: 1, required: true, present: true, value: root.querySelector("[name=name]").value },
+      { name: "age", type: "u8", number: 2, present: root.querySelector("[name=has-age]").checked, value: number("age", 255n) },
+      { name: "score", type: "u32", number: 3, present: root.querySelector("[name=has-score]").checked, value: number("score", 4294967295n) }
+    ];
+  }
+  function pick(out, at) {
+    var r = out.regions.filter(function (x) { return at >= x.start && at < x.stop; })[0];
+    var target = /→ byte (\d+)/.exec(r.text);
+    Array.prototype.forEach.call(hex.children, function (b, i) {
+      b.classList.toggle("on", i >= r.start && i < r.stop);
+      b.classList.toggle("to", !!target && i == +target[1]);
+    });
+    say.textContent = "byte " + at + " = " + hexOf(out.bytes[at]) + ": " + r.text + ".";
+  }
+  function show() {
+    var record = fields(), all = FORMATS.map(function (f) { return f[2](record); }), most = 0;
+    all.forEach(function (o) { most = Math.max(most, o.bytes.length); });
+    list.textContent = "";
+    FORMATS.forEach(function (f, i) {
+      var b = document.createElement("button"), by = countKinds(all[i]), track = "";
+      KINDS.forEach(function (k) {
+        if (by[k[0]]) track += '<i class="k-' + k[0] + '" style="width:' + 100 * by[k[0]] / most + '%"></i>';
+      });
+      b.type = "button"; b.setAttribute("aria-pressed", f[0] == format);
+      b.innerHTML = "<span>" + f[1] + '</span><span class="n">' + plural(all[i].bytes.length, "byte") +
+                    (f[0] == "capnp" ? ", " + Tables.capnpPacked(all[i].bytes).length + " packed" : "") +
+                    '</span><span class="track">' + track + "</span>";
+      b.addEventListener("click", function () { format = f[0]; show(); });
+      list.appendChild(b);
+    });
+    var out = all[FORMATS.map(function (f) { return f[0]; }).indexOf(format)];
+    var field = record.filter(function (f) { return f.name == want && (f.present || format == "capnp"); })[0];
+    var seen = field ? (format == "flat" ? Formats.touched("flat", out, want) : Tables.touched(out, want)) : null, looked = 0;
+    hex.textContent = "";
+    out.bytes.forEach(function (byte, at) {
+      var r = out.regions.filter(function (x) { return at >= x.start && at < x.stop; })[0];
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "k-" + r.kind + (seen && !seen[at] ? " dim" : ""); b.textContent = hexOf(byte);
+      if (seen && seen[at]) looked++;
+      b.setAttribute("aria-label", "byte " + at + ", " + hexOf(byte) + ", " + r.text);
+      ["mouseenter", "focus", "click"].forEach(function (e) { b.addEventListener(e, function () { pick(out, at); }); });
+      hex.appendChild(b);
+    });
+    var by = countKinds(out), yours = (by.number || 0) + (by.text || 0), n = out.bytes.length;
+    root.querySelector(".legend").innerHTML = KINDS.map(function (k) {
+      return '<span><i class="k-' + k[0] + '"></i>' + k[1] + ": " + (by[k[0]] || 0) + "</span>";
+    }).join("");
+    say.textContent = plural(n, "byte") + ": " + yours + " are your numbers and text, " + (n - yours) + " were added by the format." +
+      (seen ? " To read " + want + ", a reader looks at " + looked + " of them." : want ? " There is no " + want + " in this record." : "") +
+      " Point at a byte.";
+  }
+  [["", "nothing in particular"], ["name", "name"], ["age", "age"], ["score", "score"]].forEach(function (w) {
+    var b = document.createElement("button");
+    b.type = "button"; b.textContent = w[1]; b.style.marginRight = "6px"; b.setAttribute("aria-pressed", w[0] == want);
+    b.addEventListener("click", function () {
+      want = w[0];
+      wants.querySelectorAll("button").forEach(function (o) { o.setAttribute("aria-pressed", o == b); });
+      show();
+    });
+    wants.appendChild(b);
+  });
+  root.addEventListener("input", show); show();
+})();
+
+// A list of N people: sizes measured with flatc, capnp and Dagr's writer.
+(function () {
+  var root = document.getElementById("many"), say = root.querySelector(".say"), rows = root.querySelector(".rows");
+  var data = window.DAGR_TABLES, state = { n: "100", kind: "full" };
+  var FORMATS = [["flat", "FlatBuffers"], ["capnp", "Cap'n Proto"], ["capnpPacked", "Cap'n Proto, packed"], ["dagr", "Dagr, regular"]];
+  var PICKS = { n: [["1", "1"], ["10", "10"], ["100", "100"], ["1000", "1000"]],
+                kind: [["full", "everyone has a score"], ["sparse", "every second person has no score"]] };
+  function show() {
+    var sizes = data[state.kind][state.n], n = +state.n, most = 0;
+    FORMATS.forEach(function (f) { most = Math.max(most, sizes[f[0]]); });
+    rows.innerHTML = '<div class="sizes list">' + FORMATS.map(function (f) {
+      var size = sizes[f[0]];
+      return '<div class="line"><span>' + f[1] + '</span><span class="n">' + size.toLocaleString("en") + " bytes, " +
+             (size / n).toFixed(1) + ' a person</span><span class="track"><i class="k-text" style="width:' + 100 * sizes.data / most +
+             '%"></i><i class="k-shape" style="width:' + 100 * (size - sizes.data) / most + '%"></i></span></div>';
+    }).join("") + "</div>";
+    say.textContent = plural(n, "person").replace("persons", "people") + ": " + sizes.data.toLocaleString("en") +
+      " bytes of names, ages and scores. Around that, FlatBuffers adds " + (sizes.flat - sizes.data).toLocaleString("en") +
+      ", Cap'n Proto " + (sizes.capnp - sizes.data).toLocaleString("en") + " (" + (sizes.capnpPacked - sizes.data).toLocaleString("en") +
+      " packed), Dagr " + (sizes.dagr - sizes.data).toLocaleString("en") + ".";
+  }
+  Object.keys(PICKS).forEach(function (key) {
+    var into = root.querySelector("[data-pick=" + key + "]");
+    PICKS[key].forEach(function (item) {
+      var b = document.createElement("button");
+      b.type = "button"; b.textContent = item[1]; b.style.margin = "0 6px 4px 0"; b.setAttribute("aria-pressed", item[0] == state[key]);
+      b.addEventListener("click", function () {
+        state[key] = item[0];
+        into.querySelectorAll("button").forEach(function (o) { o.setAttribute("aria-pressed", o == b); });
+        show();
+      });
+      into.appendChild(b);
+    });
+  });
+  show();
+})();
+</script>
+</body>
+</html>
