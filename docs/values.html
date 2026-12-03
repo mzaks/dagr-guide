@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Data without a fixed shape, next to CBOR</title>
+<meta name="description" content="Some data has no schema: settings, attributes, whatever a stranger sent. CBOR was made for it. How a format that always has a schema, like Dagr, holds such data anyway, what that costs next to CBOR, and what a schema is worth. The eighth chapter of a guide to Dagr.">
+<link rel="icon" href="logo.png" type="image/png">
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<header class="top">
+  <div class="in">
+    <div class="crumbs"><a href="./"><img src="logo.png" alt="Dagr"></a><span>A guide to binary formats, and to Dagr</span><span class="draft">draft</span></div>
+    <p class="badge"><b>8</b> Chapter eight</p>
+    <h1>Data without a <em>fixed shape</em>, next to CBOR</h1>
+    <p class="lead">The last two chapters compared formats that all need a schema. Some data does not have one: a settings file, the attributes someone attached to a log line, a record from a program you have never seen. CBOR was made for exactly that. Dagr always has a schema, and can still hold it.</p>
+  </div>
+</header>
+<main>
+
+<h2>A format that describes itself</h2>
+<p><a href="records.html">Chapter 3</a> introduced CBOR as JSON's shape in binary. Every item starts with a head byte that says what the item is and how long: a number, a text of five bytes, a list of three items, a map of two pairs. Names are spelled out. A reader needs nothing but the bytes.</p>
+<p>Dagr's way to hold the same data is to write a schema that says "anything":</p>
+
+<pre class="code" data-lang="python">Value = UnionType("Value", types=[
+    ("null",    t.bool),
+    ("boolean", t.bool),
+    ("integer", t.i64),
+    ("number",  t.f64),
+    ("text",    t.utf8),
+    ("list",    t.ref("Value").array),
+    ("map",     t.ref("Entry").array),
+])
+
+Entry = Node("Entry", fields=[
+    "key"   >> t.utf8 >> required,
+    "value" >> t.ref("Value") >> required,
+], packed=True)</pre>
+
+<p>A value is one of seven things. Two of them contain values again, so the type describes itself all the way down. This is an ordinary Dagr schema. Nothing in the format is special about it.</p>
+<p>Type any JSON below, or choose an example, and compare the two.</p>
+
+<div class="play" id="any">
+  <div class="bar">
+    <button type="button" data-set="profile">a profile</button>
+    <button type="button" data-set="reading">a sensor reading</button>
+    <button type="button" data-set="numbers">a list of numbers</button>
+    <button type="button" data-set="deep">a log, then a status</button>
+  </div>
+  <div class="bar">
+    <textarea name="json" rows="4" spellcheck="false" aria-label="a value, as JSON"></textarea>
+  </div>
+  <div class="sizes list" role="group" aria-label="format"></div>
+  <div class="bar wantbar">
+    <span>a reader wants only:</span>
+    <span class="wants"></span>
+  </div>
+  <div class="stage"><div class="hex" role="group" aria-label="the bytes of the value"></div></div>
+  <div class="legend"></div>
+  <div class="say" aria-live="polite"></div>
+</div>
+
+<p>The two are built from the same parts: something that says what comes next, then the thing. They are not the same size. CBOR is the smaller one, and on small values like these it is not close.</p>
+<ul>
+  <li><strong>What one pair costs.</strong> Choose "a profile" and point at the bytes around a name. In CBOR a pair is a name and a value, each behind one head byte. In Dagr a pair is a small record: its <span class="key k-size">length</span>, a <span class="key k-shape">tag</span> for the name, a tag for the value, and the byte that says what the value is. That is five bytes around each pair where CBOR spends two.</li>
+  <li><strong>Small things in the head.</strong> CBOR puts a small number, <code>true</code>, <code>false</code> and <code>null</code> inside the head byte itself. Dagr spends a byte to say what the value is and another for the value.</li>
+  <li><strong>Numbers.</strong> Choose "a list of numbers". Here they are close. Dagr writes large whole numbers as LEB128 and folds negative ones, CBOR picks one, two, four or eight bytes. Dagr also shortens a float that is really a whole number or fits fewer bytes. CBOR may do the same, and the encoder these bytes are checked against always writes eight.</li>
+</ul>
+
+<h3>Counting items, or counting bytes</h3>
+<p>One difference is not about size. A CBOR list says how many <em>items</em> it has. A Dagr list or map says how many <em>bytes</em> it is, and so does every pair.</p>
+<p>Choose "a log, then a status" and ask for <code>status</code>, the last name. To get there a CBOR reader has to walk through the whole log in front of it, head by head, because it cannot know where a nested list ends without reading its insides. The Dagr reader reads the first pair's length and name, and steps over the rest of it in one move.</p>
+<p>For small values that does not matter. For a large document from which you want one corner, it does: the CBOR reader's work grows with the log, the Dagr reader's does not.</p>
+
+<h2>What a schema is worth</h2>
+<p>Holding shapeless data this way works, and it is not where a format with a schema is at its best. To see what the schema buys, take data whose shape <em>is</em> known: the sensor reading from <a href="packed.html">chapter 6</a>. Here it is written four ways.</p>
+
+<div class="play" id="worth">
+  <div class="bar">
+    <label>sensor <input type="text" class="short" name="sensor" value="kitchen" aria-label="sensor"></label>
+    <label>count <input type="text" class="short" name="count" value="12" inputmode="numeric" aria-label="count"></label>
+    <label>delta <input type="text" class="short" name="delta" value="-3" aria-label="delta"></label>
+    <label>temp <input type="text" class="short" name="temp" value="21.5" aria-label="temperature"></label>
+    <label>samples <input type="text" name="samples" value="18, 19, 21" aria-label="samples, separated by commas"></label>
+  </div>
+  <div class="stage rows"></div>
+  <div class="legend"><span><i class="k-text"></i>the values</span><span><i class="k-shape"></i>the names</span><span><i class="k-frame"></i>everything else</span></div>
+  <div class="say" aria-live="polite"></div>
+</div>
+
+<p>Dagr's "anything" is the largest of the four, larger even than the JSON text. The first three all carry the five names, and the names are a large part of the message. The schema's whole contribution is that both sides already know them, so they are not sent. What is left is the values and a tag in front of each.</p>
+<p>The names are sent again with every record. A thousand readings in CBOR spell <code>samples</code> a thousand times. Compression gets much of that back, at the price of compressing and decompressing.</p>
+
+<h2>Both in one message</h2>
+<p>Real data is often mostly known, with a corner that is not. A log record has a time, a level and a text, and then whatever attributes its author thought of. A record in an open protocol has the fields its specification lists, and then fields added by a program the specification has not heard of.</p>
+<p>Because "anything" is an ordinary type, it can be one field among typed ones:</p>
+
+<pre class="code" data-lang="python">LogRecord = Node("LogRecord", fields=[
+    "time"       >> t.u64 >> required,
+    "level"      >> t.ref("Level") >> required,
+    "text"       >> t.utf8 >> required,
+    "attributes" >> t.ref("Entry").array,
+], packed=True)</pre>
+
+<p>The known part costs what a schema makes it cost. Only the open corner pays for names. Two places where Dagr has been tried on existing protocols are built this way: OpenTelemetry's attributes, and records of the AT Protocol, where fields that a record's specification does not list are kept as such pairs so that nothing is lost.</p>
+<p>The union is also yours to shape. If your open data has timestamps, binary blobs or links to other records, they can be variants of their own, stored as what they are and not as text to be parsed again.</p>
+
+<h2>What CBOR has that this does not</h2>
+<ul>
+  <li><strong>No schema anywhere.</strong> Any CBOR tool can open any CBOR file and show what is in it. The Dagr bytes above mean nothing without the small schema at the top of this chapter. Two programs that want to exchange shapeless Dagr data have to agree on that schema first, and no standard one exists.</li>
+  <li><strong>A standard, and libraries everywhere.</strong> CBOR is an internet standard with implementations in nearly every language, and is built into other standards for signed tokens and for device security.</li>
+  <li><strong>It is the smaller of the two for this kind of data.</strong> Real records are mostly text, so the gap is narrower than in the panel above, but it stays: where Dagr was measured on real records with no schema, it came out somewhat larger than their CBOR. The measurement is in the <a href="https://codeberg.org/mzaks/dagr/src/branch/main/spec/46-atproto-on-dagr.md">AT Protocol study</a> in Dagr's repository.</li>
+  <li><strong>More kinds of key and value.</strong> A CBOR map's keys can be numbers or anything else. Tags mark a value as a date, a big number or a type of your own.</li>
+</ul>
+<p>One thing to know about CBOR if you ever sign or hash it: the same value can be written in several ways. A number may use more bytes than it needs, a map's pairs may come in any order. Two correct encoders can produce different bytes, and so different hashes, for equal data. Protocols that hash CBOR therefore add rules that leave exactly one encoding. The next chapter comes back to this.</p>
+
+<h2>Side by side</h2>
+<table>
+  <tr><th></th><th>CBOR</th><th>Dagr, "anything"</th><th>Dagr, with a schema</th></tr>
+  <tr><td>a reader needs</td><td>nothing</td><td>the small schema above</td><td>the data's schema</td></tr>
+  <tr><td>names in the bytes</td><td>yes</td><td>yes</td><td>no</td></tr>
+  <tr><td>a pair costs, besides name and value</td><td>2 bytes</td><td>5 bytes or more</td><td>1 byte</td></tr>
+  <tr><td>stepping over a nested value</td><td>walk it</td><td>one move</td><td>one move</td></tr>
+  <tr><td>can be mixed with typed fields</td><td>it has no typed fields</td><td>yes</td><td>yes</td></tr>
+</table>
+<p>If all your data is shapeless, CBOR is the better tool and this chapter is not an argument against it. Dagr's answer is for data that is mostly known: describe what you know, and keep a corner open for the rest.</p>
+
+<div class="note">
+  <p><strong>What these panels are.</strong></p>
+  <ul>
+    <li><strong>The bytes are computed in your browser.</strong> The CBOR bytes are checked against a widely used CBOR library, and the Dagr bytes against Dagr's reference writer, over several hundred values: identical.</li>
+    <li><strong>A whole number is a whole number.</strong> JSON does not tell <code>1</code> from <code>1.0</code>, so the panel writes both as a whole number. Whole numbers too large for JavaScript to hold exactly are written as floats.</li>
+    <li><strong>The JSON size</strong> in the second panel is the text without spaces.</li>
+  </ul>
+</div>
+
+<h2>Try it</h2>
+<ol>
+  <li>Type <code>23</code>, then <code>24</code>. What happens to the CBOR bytes, and why at that number?</li>
+  <li>Type <code>{"a":1}</code> and add pairs one at a time. By how much does each format grow for each pair?</li>
+  <li>Type <code>0.5</code>, then <code>0.1</code>. Which format writes them differently from each other, and what does it know about <code>0.5</code>?</li>
+  <li>In "a log, then a status", ask for <code>status</code>. Then add entries to the log. Which reader's count grows?</li>
+  <li>In the second panel, make the name of the sensor very long. Which of the four sizes move together? Now imagine renaming the field <code>samples</code> to <code>s</code>: which sizes would change?</li>
+</ol>
+
+<h2>What comes next</h2>
+<p>Chapter 9, not written yet, is about data that must be trusted: a signed token of the kind that JSON Web Tokens made common. It needs bytes that are the same every time, and a place beside the data for a signature, which is what Dagr's headers are for.</p>
+
+<nav class="chapters" data-here="values.html" aria-label="Chapters"></nav>
+</main>
+
+<script src="guide.js"></script>
+<script src="packed.js"></script>
+<script src="values.js"></script>
+<script>
+var KINDS = [["number", "numbers"], ["text", "text"], ["size", "lengths and counts"],
+             ["shape", "names, tags, and bytes that say what follows"], ["frame", "framing"]];
+function hexOf(byte) { return (byte < 16 ? "0" : "") + byte.toString(16); }
+function utf8Length(text) { return new TextEncoder().encode(text).length; }
+
+// Any JSON value, as CBOR and as Dagr's "anything".
+(function () {
+  var root = document.getElementById("any"), say = root.querySelector(".say"), input = root.querySelector("textarea");
+  var hex = root.querySelector(".hex"), list = root.querySelector(".sizes"), wants = root.querySelector(".wants");
+  var SETS = {
+    profile: '{"name":"Ada","age":36,"tags":["math","engines"],"address":{"city":"London","zip":null},"ratio":0.75}',
+    reading: '{"sensor":"kitchen","count":12,"delta":-3,"temp":21.5,"samples":[18,19,21]}',
+    numbers: '[1, 2, 3, 300, 70000, -5, 1099511627776]',
+    deep: '{"log":[{"t":1,"ok":true},{"t":2,"ok":true},{"t":3,"ok":false},{"t":4,"ok":true}],"status":"done"}'
+  };
+  var FORMATS = [["cbor", "CBOR", Values.cbor], ["dagr", "Dagr, \"anything\"", Values.dagr]];
+  var format = "dagr", want = -1, value = null;
+
+  function pick(out, at) {
+    var r = out.regions.filter(function (x) { return at >= x.start && at < x.stop; })[0];
+    Array.prototype.forEach.call(hex.children, function (b, i) { b.classList.toggle("on", i >= r.start && i < r.stop); });
+    say.textContent = "byte " + at + " = " + hexOf(out.bytes[at]) + ": " + r.text + ".";
+  }
+  function show() {
+    var all = FORMATS.map(function (f) { return f[2](value); }), most = 0;
+    all.forEach(function (o) { most = Math.max(most, o.bytes.length); });
+    list.textContent = "";
+    FORMATS.forEach(function (f, i) {
+      var b = document.createElement("button"), by = {}, track = "";
+      all[i].regions.forEach(function (r) { by[r.kind] = (by[r.kind] || 0) + r.stop - r.start; });
+      KINDS.forEach(function (k) { if (by[k[0]]) track += '<i class="k-' + k[0] + '" style="width:' + 100 * by[k[0]] / most + '%"></i>'; });
+      b.type = "button"; b.setAttribute("aria-pressed", f[0] == format);
+      b.innerHTML = "<span>" + f[1] + '</span><span class="n">' + plural(all[i].bytes.length, "byte") + '</span><span class="track">' + track + "</span>";
+      b.addEventListener("click", function () { format = f[0]; show(); });
+      list.appendChild(b);
+    });
+    var keys = Values.kindOf(value) == "map" ? Object.keys(value) : [];
+    if (want >= keys.length) want = -1;
+    root.querySelector(".wantbar").style.display = keys.length ? "" : "none";
+    wants.textContent = "";
+    [["nothing in particular", -1]].concat(keys.map(function (k, i) { return [k, i]; })).forEach(function (w) {
+      var b = document.createElement("button");
+      b.type = "button"; b.textContent = w[0]; b.style.margin = "0 6px 4px 0"; b.setAttribute("aria-pressed", w[1] == want);
+      b.addEventListener("click", function () { want = w[1]; show(); });
+      wants.appendChild(b);
+    });
+    var out = all[format == "cbor" ? 0 : 1], seen = want >= 0 ? Values.touched(format, out, want) : null;
+    hex.textContent = "";
+    out.bytes.forEach(function (byte, at) {
+      var r = out.regions.filter(function (x) { return at >= x.start && at < x.stop; })[0];
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "k-" + r.kind + (seen && !seen[at] ? " dim" : ""); b.textContent = hexOf(byte);
+      b.setAttribute("aria-label", "byte " + at + ", " + hexOf(byte) + ", " + r.text);
+      ["mouseenter", "focus", "click"].forEach(function (e) { b.addEventListener(e, function () { pick(out, at); }); });
+      hex.appendChild(b);
+    });
+    root.querySelector(".legend").innerHTML = KINDS.map(function (k) { return '<span><i class="k-' + k[0] + '"></i>' + k[1] + "</span>"; }).join("");
+    var c = all[0].bytes.length, d = all[1].bytes.length;
+    var text = "CBOR " + c + ", Dagr " + d + ": " + (c == d ? "the same size" : (c < d ? "CBOR" : "Dagr") + " is smaller by " + plural(Math.abs(c - d), "byte")) + ".";
+    if (seen) {
+      var looked = function (f, o) { return Values.touched(f, o, want).filter(Boolean).length; };
+      text = "To read " + keys[want] + ": the CBOR reader looks at " + looked("cbor", all[0]) + " of " + c + " bytes, the Dagr reader at " + looked("dagr", all[1]) + " of " + d + ".";
+    }
+    say.textContent = text + " Point at a byte.";
+  }
+  function read() {
+    try { value = JSON.parse(input.value); } catch (e) { say.textContent = "That is not JSON yet: " + e.message + "."; return; }
+    show();
+  }
+  root.querySelectorAll("[data-set]").forEach(function (b) {
+    b.addEventListener("click", function () { input.value = SETS[b.dataset.set]; want = -1; read(); });
+  });
+  input.addEventListener("input", read);
+  input.value = SETS.profile; read();
+})();
+
+// One message whose shape is known, written four ways.
+(function () {
+  var root = document.getElementById("worth"), say = root.querySelector(".say"), rows = root.querySelector(".rows");
+  function message() {
+    function whole(name, low, high, otherwise) {
+      var v = Enc.parse(root.querySelector("[name=" + name + "]").value);
+      return v === null ? otherwise : Number(v < low ? low : v > high ? high : v);
+    }
+    var temp = parseFloat(root.querySelector("[name=temp]").value);
+    return { sensor: root.querySelector("[name=sensor]").value, count: whole("count", 0n, 4294967295n, 0),
+             delta: whole("delta", -2147483648n, 2147483647n, 0), temp: isFinite(temp) ? Math.fround(temp) : 0,
+             samples: root.querySelector("[name=samples]").value.split(/[\s,]+/).filter(Boolean).map(function (s) {
+               var v = Enc.parse(s); return v === null || v < 0n ? 0 : Number(v > 65535n ? 65535n : v); }) };
+  }
+  function split(out, schema) {
+    var s = { values: 0, names: 0, total: out.bytes.length };
+    out.regions.forEach(function (r) {
+      var n = r.stop - r.start;
+      if (r.kind == "number" || r.kind == "text") s.values += n;
+      else if (!schema && (r.role == "key" || r.role == "more" && r.kind == "shape")) s.names += n;
+    });
+    return s;
+  }
+  function show() {
+    var m = message(), json = JSON.stringify(m), names = 0, values = 0;
+    Object.keys(m).forEach(function (k) {
+      names += utf8Length(k);
+      values += Array.isArray(m[k]) ? m[k].join("").length : typeof m[k] == "string" ? utf8Length(m[k]) : String(m[k]).length;
+    });
+    var all = [["JSON", { values: values, names: names, total: utf8Length(json) }],
+               ["CBOR", split(Values.cbor(m))],
+               ["Dagr, \"anything\"", split(Values.dagr(m))],
+               ["Dagr, packed, with a schema", split(Packed.dagr(m), true)]], most = 0;
+    all.forEach(function (a) { most = Math.max(most, a[1].total); });
+    rows.innerHTML = '<div class="sizes list">' + all.map(function (a) {
+      var s = a[1];
+      return '<div class="line"><span>' + a[0] + '</span><span class="n">' + plural(s.total, "byte") +
+        '</span><span class="track"><i class="k-text" style="width:' + 100 * s.values / most + '%"></i><i class="k-shape" style="width:' +
+        100 * s.names / most + '%"></i><i class="k-frame" style="width:' + 100 * (s.total - s.values - s.names) / most + '%"></i></span></div>';
+    }).join("") + "</div>";
+    say.textContent = "The five names are " + names + " bytes. JSON " + all[0][1].total + ", CBOR " + all[1][1].total + ", Dagr \"anything\" " +
+      all[2][1].total + ", Dagr with a schema " + all[3][1].total + ".";
+  }
+  root.addEventListener("input", show); show();
+})();
+</script>
+</body>
+</html>

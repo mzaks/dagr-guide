@@ -11,7 +11,7 @@ var CHAPTERS = [
   ["One graph, four layouts", "flavours.html"],
   ["Packed, next to Protocol Buffers", "packed.html"],
   ["Regular, next to FlatBuffers and Cap'n Proto", "tables.html"],
-  ["Data without a fixed shape", null],
+  ["Data without a fixed shape, next to CBOR", "values.html"],
   ["Headers, and a token", null],
   ["DataSink: data that keeps arriving", null],
   ["Alignment: SIMD and the GPU", null],

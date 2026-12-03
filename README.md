@@ -19,6 +19,9 @@ the `docs` folder of `main`). No build step for the pages themselves.
 - `tables.html` adds Cap'n Proto and Dagr's regular node (`docs/tables.js`), checked by
   `python3 tools/check_tables.py` against `capnp` and the reference writer. Its second panel
   shows sizes measured by `python3 tools/build_tables.py` (flatc, capnp, the reference writer).
+- `values.html` writes any JSON value as CBOR and as a Dagr graph of a seven-variant union
+  (`docs/values.js`, schema in `tools/value_schema.py`). `python3 tools/check_values.py`
+  compares it with the reference writer, and with `cbor2` when the interpreter has it.
 - From `flavours.html` on, the bytes on a page are written by Dagr's reference writer and
   explained by `dagr explain`. `tools/build_flavours.py` produces `docs/data/flavours.js`
   from `tools/team_schema.py`; the result is committed, so readers and Pages need neither

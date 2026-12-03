@@ -212,3 +212,8 @@ svg.graph circle.out { fill: none; stroke-dasharray: 4 4; }
                font-size: 0.8rem; padding: 6px 8px; border: 1.5px solid var(--line); border-radius: 6px; }
 .play .stage.rows { padding: 0; }
 .play .stage.rows .sizes { border-bottom: 0; }
+
+/* Chapter 8: a value typed as JSON. */
+.play textarea { font: inherit; font-family: "IBM Plex Mono", ui-monospace, Menlo, monospace; font-size: 0.82rem; line-height: 1.5;
+                 width: 100%; box-sizing: border-box; resize: vertical; padding: 8px 10px; border-radius: 6px;
+                 border: 1.5px solid var(--text); background: var(--bg); color: var(--text); }
