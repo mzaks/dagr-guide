@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Alignment: where exactly the bytes sit</title>
-<meta name="description" content="Code that processes many numbers at once, on a processor's vector unit or on a graphics card, wants its data at particular addresses. What alignment is, why Dagr does not do it by default, and how one field of a schema can ask for it so that a list of numbers is used straight out of the buffer. The eleventh chapter of a guide to Dagr.">
+<meta name="description" content="Code that processes many numbers at once, on a processor's vector unit or on a graphics card, wants its data at particular addresses. What alignment is, why Dagr does not do it by default, and how one field of a schema can ask for it so that a list of numbers is used straight out of the buffer. The thirteenth chapter of a guide to Dagr.">
 <link rel="icon" href="logo.png" type="image/png">
 <link rel="stylesheet" href="guide.css">
 </head>
@@ -12,7 +12,7 @@
 <header class="top">
   <div class="in">
     <div class="crumbs"><a href="./"><img src="logo.png" alt="Dagr"></a><span>A guide to binary formats, and to Dagr</span><span class="draft">draft</span></div>
-    <p class="badge"><b>11</b> Chapter eleven</p>
+    <p class="badge"><b>13</b> Chapter thirteen</p>
     <h1>Alignment: where exactly the bytes <em>sit</em></h1>
     <p class="lead">Until now it has not mattered at which address a value lies, only that a reader can find it. For one kind of code it matters a great deal: code that works on thousands of numbers at once. This chapter is about what that code asks for, and how a Dagr schema can promise it for the one list that needs it.</p>
   </div>
@@ -139,7 +139,7 @@
 </ol>
 
 <h2>What comes next</h2>
-<p>Every chapter so far was about bytes that are written once and read afterwards. <a href="shared.html">Chapter 12</a>, the last, is about memory that two programs look at <em>at the same time</em>, while one of them is still changing it. Dagr's name for that is a SharedBuffer.</p>
+<p>Every chapter so far was about bytes that are written once and read afterwards. <a href="shared.html">Chapter 14</a>, the last, is about memory that two programs look at <em>at the same time</em>, while one of them is still changing it. Dagr's name for that is a SharedBuffer.</p>
 
 <nav class="chapters" data-here="align.html" aria-label="Chapters"></nav>
 </main>

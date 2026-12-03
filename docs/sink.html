@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DataSink: data that keeps arriving</title>
-<meta name="description" content="A log, a stream of events, a journal: data that is never finished. A Dagr DataSink is a stream of records, each saying what it is and how long, that can be appended to forever, read by old programs, cut short by a crash, and walked from the end. The tenth chapter of a guide to Dagr.">
+<meta name="description" content="A log, a stream of events, a journal: data that is never finished. A Dagr DataSink is a stream of records, each saying what it is and how long, that can be appended to forever, read by old programs, cut short by a crash, and walked from the end. The twelfth chapter of a guide to Dagr.">
 <link rel="icon" href="logo.png" type="image/png">
 <link rel="stylesheet" href="guide.css">
 </head>
@@ -12,7 +12,7 @@
 <header class="top">
   <div class="in">
     <div class="crumbs"><a href="./"><img src="logo.png" alt="Dagr"></a><span>A guide to binary formats, and to Dagr</span><span class="draft">draft</span></div>
-    <p class="badge"><b>10</b> Chapter ten</p>
+    <p class="badge"><b>12</b> Chapter twelve</p>
     <h1>DataSink: data that <em>keeps arriving</em></h1>
     <p class="lead">Everything so far was one value: a person, a team, a token. It is built, written, and then read. A lot of data is not like that. A log gets a line every time something happens. A stream of events has no last event. For data that is never finished, Dagr has a second container, the DataSink.</p>
   </div>
@@ -113,7 +113,7 @@
 <h2>What a sink is not</h2>
 <ul>
   <li><strong>It is not a database.</strong> There is no index. Finding the record with a given value means reading records until you meet it. Nothing can be changed or deleted.</li>
-  <li><strong>It does not protect itself.</strong> A crash at the end is handled, as you saw. A byte damaged in the <em>middle</em> is not: if a length is wrong, the reader lands in the wrong place and everything after it is misread. Dagr has no checksums of its own. A sink can have a header like the one in <a href="token.html">chapter 9</a>, and it can carry records <em>about</em> the stream, such as a signature over everything before it, but what goes in them is yours to decide.</li>
+  <li><strong>It does not protect itself.</strong> A crash at the end is handled, as you saw. A byte damaged in the <em>middle</em> is not: if a length is wrong, the reader lands in the wrong place and everything after it is misread. Dagr has no checksums of its own. A sink can have a header like the one in <a href="token.html">chapter 11</a>, and it can carry records <em>about</em> the stream, such as a signature over everything before it, but what goes in them is yours to decide.</li>
   <li><strong>It does not replace a message queue.</strong> A sink is a format for bytes in a file or on a connection. Who may write, who has read how far, and what happens when a disk is full are questions for the program around it.</li>
 </ul>
 
@@ -135,7 +135,7 @@
 </ol>
 
 <h2>What comes next</h2>
-<p><a href="align.html">Chapter 11</a> goes back to a single value and asks where exactly its bytes sit in memory. Some code, the kind that processes many numbers at once on a processor or a graphics card, insists on data at particular addresses. It is about alignment.</p>
+<p><a href="align.html">Chapter 13</a> goes back to a single value and asks where exactly its bytes sit in memory. Some code, the kind that processes many numbers at once on a processor or a graphics card, insists on data at particular addresses. It is about alignment.</p>
 
 <nav class="chapters" data-here="sink.html" aria-label="Chapters"></nav>
 </main>

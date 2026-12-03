@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Headers, and a token you can trust</title>
-<meta name="description" content="A signed token says who you are and what you may do, and carries proof that nobody changed it. JSON Web Tokens made the idea common. The same token as a Dagr graph, with its signature in a header in front of the data, and a verifier you can try to fool. The ninth chapter of a guide to Dagr.">
+<meta name="description" content="A signed token says who you are and what you may do, and carries proof that nobody changed it. JSON Web Tokens made the idea common. The same token as a Dagr graph, with its signature in a header in front of the data, and a verifier you can try to fool. The eleventh chapter of a guide to Dagr.">
 <link rel="icon" href="logo.png" type="image/png">
 <link rel="stylesheet" href="guide.css">
 </head>
@@ -12,7 +12,7 @@
 <header class="top">
   <div class="in">
     <div class="crumbs"><a href="./"><img src="logo.png" alt="Dagr"></a><span>A guide to binary formats, and to Dagr</span><span class="draft">draft</span></div>
-    <p class="badge"><b>9</b> Chapter nine</p>
+    <p class="badge"><b>11</b> Chapter eleven</p>
     <h1>Headers, and a token you can <em>trust</em></h1>
     <p class="lead">Some data has to prove where it came from. A login token says who you are and what you may do, and a server that receives one must know that nobody changed it on the way. That takes a signature, and the signature has to live somewhere. Dagr's place for it is a header in front of the data.</p>
   </div>
@@ -106,7 +106,7 @@
 </ul>
 
 <h2>The same bytes every time</h2>
-<p><a href="values.html">Chapter 8</a> ended with a warning: the same value can be encoded in several ways, and a signature is over bytes, not over values. There are two ways out of that, and tokens use the simple one. A verifier never encodes anything. It checks the bytes it received, and reads the claims from those same bytes. A JWT does this by carrying the exact text that was signed. A Dagr token does it by signing the bytes of the data as they are, and reading them in place.</p>
+<p><a href="values.html">Chapter 10</a> ended with a warning: the same value can be encoded in several ways, and a signature is over bytes, not over values. There are two ways out of that, and tokens use the simple one. A verifier never encodes anything. It checks the bytes it received, and reads the claims from those same bytes. A JWT does this by carrying the exact text that was signed. A Dagr token does it by signing the bytes of the data as they are, and reading them in place.</p>
 <p>The harder way out is to demand that every writer produce identical bytes for the same value. Dagr's writers are held to that, by tests that compare the output of all of them byte for byte, and it matters as soon as two parties each compute a hash or a signature of what should be the same data.</p>
 
 <h2>Next to the alternatives</h2>
@@ -115,7 +115,7 @@
   <li><strong>Against a CBOR token</strong>, which is a real standard too (CWT, signed with COSE), the size advantage mostly disappears. CBOR tokens already use small numbers as names and need no base64. What is left is the reading: the Dagr claims are used where they lie.</li>
   <li><strong>What both of those have</strong> and a Dagr token does not is a standard, libraries in every language written by people who think about attacks for a living, and tools that will show you the inside of any token. A Dagr token means something only to programs that share its schema. Inside one system, between your own services, that can be a fine trade. For logging in to other people's services, it is not on offer.</li>
 </ul>
-<p>A fuller version of this token, with free-form claims using the union from chapter 8, exists as a project of its own. It builds the token in ten languages, checks that all ten produce the same bytes and can verify each other's, and measures it against JWT and CBOR tokens: <a href="https://codeberg.org/mzaks/dagr-signed-token">dagr-signed-token</a>.</p>
+<p>A fuller version of this token, with free-form claims using the union from chapter 10, exists as a project of its own. It builds the token in ten languages, checks that all ten produce the same bytes and can verify each other's, and measures it against JWT and CBOR tokens: <a href="https://codeberg.org/mzaks/dagr-signed-token">dagr-signed-token</a>.</p>
 
 <h2>Headers are not only for signatures</h2>
 <p>A header is a place for anything that should be known <em>about</em> the data before the data is read:</p>
@@ -146,7 +146,7 @@
 </ol>
 
 <h2>What comes next</h2>
-<p>A token is one small message. <a href="sink.html">Chapter 10</a> is about the opposite: data that never ends, such as a log or a stream of events, where records are added at the end forever and a reader may start anywhere. Dagr's name for that is a DataSink.</p>
+<p>A token is one small message. <a href="sink.html">Chapter 12</a> is about the opposite: data that never ends, such as a log or a stream of events, where records are added at the end forever and a reader may start anywhere. Dagr's name for that is a DataSink.</p>
 
 <nav class="chapters" data-here="token.html" aria-label="Chapters"></nav>
 </main>

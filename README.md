@@ -32,6 +32,9 @@ the `docs` folder of `main`). No build step for the pages themselves.
 - `align.html` writes a regular node whose list of floats is asked onto a boundary
   (`docs/align.js`, schema in `tools/sensor_schema.py`). `python3 tools/check_align.py` compares
   it with the reference writer for every boundary, with and without bytes in front.
+- `kinds.html` (enums and unions) and `lists.html` (lists, lists with gaps, lists of unions)
+  share `docs/kinds.js`; `python3 tools/check_kinds.py` compares every kind of list and the
+  recursive `Expr` union with the reference writer (schema `tools/kinds_schema.py`).
 - The floats panel of `numbers.html` uses `docs/floats.js`, Dagr's packed float forms;
   `python3 tools/check_floats.py` compares them with the reference writer (schema
   `tools/floats_schema.py`).

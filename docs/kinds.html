@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Enums and unions: one of several</title>
+<meta name="description" content="An enum is a name for a small number, and a union is a value that is one of several kinds. What Dagr does with them that other formats do not: enums that take one, two or four bits in a list, cases that carry a constant which is never stored, flags, and unions that may contain themselves. The eighth chapter of a guide to Dagr.">
+<link rel="icon" href="logo.png" type="image/png">
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<header class="top">
+  <div class="in">
+    <div class="crumbs"><a href="./"><img src="logo.png" alt="Dagr"></a><span>A guide to binary formats, and to Dagr</span><span class="draft">draft</span></div>
+    <p class="badge"><b>8</b> Chapter eight</p>
+    <h1>Enums and unions: <em>one of several</em></h1>
+    <p class="lead">Much of real data is a choice. An order is open, paid or cancelled. A message is a text, a picture or a call. This chapter is about the two ways a schema says "one of these": the enum, where the choice is all there is, and the union, where each choice brings a value of its own.</p>
+  </div>
+</header>
+<main>
+
+<h2>An enum: a name for a small number</h2>
+<p>A status that is one of three things could be stored as text, <code>"notFound"</code>, at ten bytes a time. It could be stored as an ordinary number, and then every program has to remember that 1 means "not found". An enum is the schema taking over that memory: the cases have names in your code and small numbers in the bytes.</p>
+
+<pre class="code" data-lang="python">Enum("Status", ["ok", "notFound", "teapot"])</pre>
+
+<p>Every binary format with a schema has these. They differ in how much room a case takes.</p>
+<ul>
+  <li><strong>Protocol Buffers</strong> writes the case number as a varint, so one byte for the first 128 cases.</li>
+  <li><strong>FlatBuffers</strong> lets you pick the integer type, usually a byte.</li>
+  <li><strong>Cap'n Proto</strong> always takes two bytes.</li>
+  <li><strong>Dagr</strong> takes one byte in a record, and looks at how many cases there are before deciding what a <em>list</em> of them takes.</li>
+</ul>
+<p>A list is where it matters. One status is one byte wherever you put it. A history of ten thousand is not.</p>
+
+<div class="play" id="enum">
+  <div class="bar">
+    <span>the enum:</span><span data-pick="which"></span>
+  </div>
+  <div class="bar">
+    <span>add:</span><span data-pick="cases"></span>
+    <button type="button" data-do="back">remove the last</button>
+    <button type="button" data-do="many">add twenty at random</button>
+  </div>
+  <div class="sizes list" role="group" aria-label="the same list, three ways"></div>
+  <div class="stage">
+    <p class="words"></p>
+    <div class="bytes"></div>
+  </div>
+  <div class="legend"><span><i style="background:var(--ctl)"></i>how long, how many</span><span><i style="background:var(--pay)"></i>the cases, a few bits each</span><span>dim: bits not used</span></div>
+  <div class="say" aria-live="polite"></div>
+</div>
+
+<ul>
+  <li><strong>Two cases need one bit</strong>, so eight of them share a byte. Up to four cases need two bits, up to sixteen need four. Beyond that a case takes a byte, as elsewhere.</li>
+  <li><strong>The schema decides, the data does not.</strong> The width follows from the number of cases the enum has, so a reader knows it without looking.</li>
+  <li><strong>Nothing changes for the program.</strong> It sees a list of statuses. The generated code does the shifting.</li>
+</ul>
+<p>Other formats can reach the same size if you give up the enum and pack the bits by hand. The point here is that you do not have to.</p>
+
+<h3>Room to grow</h3>
+<p>Three cases fit in two bits, and two bits have room for four. Dagr calls that room the enum's <strong>capacity</strong>, and uses the spare part of it.</p>
+<ul>
+  <li><strong>A case added later is not a break.</strong> A program built from the old schema that meets the new fourth case does not fail and does not guess. It gets a value that says "a case I do not know, number 3", and can pass it on unchanged.</li>
+  <li><strong>A value beyond the capacity is an error.</strong> It cannot be a newer case, so the data is damaged or belongs to another schema.</li>
+  <li><strong>You can ask for more room than you need</strong>, with <code>capacity=16</code> for an enum that has three cases today. The price is known in advance: four bits in a list where two would have done.</li>
+  <li><strong>The capacity itself cannot change later.</strong> It decides the width, and old data was written with the old width.</li>
+</ul>
+
+<h3>Cases that carry a constant</h3>
+<p>Often the cases of an enum stand for something from outside: an HTTP status is 200, 404 or 418, and those are the numbers people know. Storing 404 takes two bytes. Dagr lets a case carry a constant that is written in the schema and nowhere else.</p>
+
+<pre class="code" data-lang="python">Enum("Status", ["ok", "notFound", "teapot"], values=[200, 404, 418])</pre>
+
+<p>The bytes still hold 0, 1 or 2, in two bits. The generated code holds a small table, and asking a case for its value looks it up. In the panel above, choose <em>Status</em>: the line under the bars shows what the program reads back.</p>
+<ul>
+  <li><strong>The constant costs nothing in the data</strong>, however large it is. It can be a number, a text, or a whole record with several fields: a planet with its radius and its mass.</li>
+  <li><strong>All cases carry the same kind of value.</strong> That is the only rule.</li>
+  <li><strong>It is fixed when the code is generated.</strong> If the values must differ from one piece of data to the next, they are data and this is the wrong tool. That is what a union is for.</li>
+</ul>
+
+<h3>Several at once: flags</h3>
+<p>Sometimes the choice is not one of the cases but any number of them. A contact can be family and a colleague. For that an enum can be declared as a set of flags, and each case becomes one bit.</p>
+
+<pre class="code" data-lang="python">Enum("Label", ["family", "friend", "colleague", "vip"], as_bitset=True)</pre>
+
+<div class="play" id="flags">
+  <div class="bar">
+    <label><input type="checkbox" name="f0" checked> family</label>
+    <label><input type="checkbox" name="f1"> friend</label>
+    <label><input type="checkbox" name="f2" checked> colleague</label>
+    <label><input type="checkbox" name="f3"> vip</label>
+  </div>
+  <div class="stage"><div class="bytes"></div></div>
+  <div class="say" aria-live="polite"></div>
+</div>
+
+<p>This is the oldest trick in binary data. What the schema adds is the names, and code in each language that uses that language's own idea of a set of options.</p>
+
+<h2>A union: one of several, each with its own value</h2>
+<p>An enum answers "which one?". Often the next question is "and what goes with it?". A length is in centimetres or in inches, and either way there is a number. A cell of a spreadsheet holds a whole number, a number with a fraction, a text or a yes/no.</p>
+
+<pre class="code" data-lang="python">UnionType("Cell", types=[
+    ("whole", t.i64),
+    ("real",  t.f64),
+    ("text",  t.utf8),
+    ("flag",  t.bool),
+])</pre>
+
+<p>A value of this type is exactly one of the four, and the bytes must say which. In a packed node Dagr writes a union as two things:</p>
+<ul>
+  <li><strong>a header</strong>: the number of the variant, and with it a small code that says how the value is written: as LEB128, in one, two, four or eight plain bytes, as a float in a short form, or with a length in front;</li>
+  <li><strong>the value</strong>, written as that kind of value would be written anywhere else.</li>
+</ul>
+<p>The code looks like a detail and is the reason unions can change over time. A reader that meets a variant it has never heard of still knows how many bytes to step over. It reports "something I do not know" and carries on with the rest.</p>
+<p>A variant can be nearly anything the schema language has: a number, a text, an enum, a record, a list, another union.</p>
+
+<h3>The same idea elsewhere</h3>
+<ul>
+  <li><strong>JSON</strong> has no unions, and so everyone makes their own: an object with a <code>"type"</code> field, and a reader that looks at it first.</li>
+  <li><strong>Protocol Buffers</strong> has <code>oneof</code>: a group of fields in a message of which at most one is set.</li>
+  <li><strong>FlatBuffers</strong> has unions of tables, stored as a type byte and a pointer.</li>
+  <li><strong>Cap'n Proto</strong> has unions inside a struct, with a 16-bit mark that says which member is in use.</li>
+</ul>
+<p>In all three binary formats a union lives inside a record. In Dagr it is a type of its own, which can be a field, an element of a list, or a variant of another union. The next chapter depends on that.</p>
+
+<h2>A union that contains itself</h2>
+<p>A variant may be the union it belongs to. That sounds like a trick and is the ordinary way to describe anything that nests. Take arithmetic: an expression is a number, or a name, or the negative of an expression, or a sum of expressions.</p>
+
+<pre class="code" data-lang="python">UnionType("Expr", types=[
+    ("num",  t.i32),
+    ("name", t.utf8),
+    ("neg",  t.ref("Expr")),
+    ("sum",  t.ref("Expr").array),
+])</pre>
+
+<p>Four lines describe every expression of this kind, of any size. Type one.</p>
+
+<div class="play" id="expr">
+  <div class="bar">
+    <label>expression <input type="text" name="e" value="1 + -(x + 20) + y" aria-label="an expression of numbers, names, plus, minus and brackets"></label>
+  </div>
+  <div class="stage">
+    <div class="split">
+      <div><h3 class="cap">What it is</h3><ol class="steps" data-of="tree"></ol></div>
+      <div><h3 class="cap" data-cap="bytes"></h3><div class="hex" role="group" aria-label="the expression as bytes"></div></div>
+    </div>
+  </div>
+  <div class="legend"><span><i class="k-shape"></i>which variant, and how written</span><span><i class="k-size"></i>a length or a count</span><span><i class="k-number"></i>a number</span><span><i class="k-text"></i>text</span><span>faded: not part of what you chose</span></div>
+  <div class="say" aria-live="polite"></div>
+</div>
+
+<ul>
+  <li><strong>Choose a line on the left</strong> and its bytes stay lit. A part of the expression is a run of bytes, and its parts are runs inside that run.</li>
+  <li><strong>Everything that nests says how long it is.</strong> So a reader that only wants the last term of a sum steps over the others without understanding them.</li>
+  <li><strong>A sum lists what its terms are before the terms themselves</strong>: first all the headers, then all the values. The next chapter is about that arrangement.</li>
+  <li><strong>The format has no rule about depth, and readers do.</strong> Data can nest a million levels deep in very few bytes, and a reader that follows it blindly runs out of memory. Dagr's readers that walk into data stop at 128 levels and report an error.</li>
+</ul>
+<p>A recursive union is still a tree, written in place. If two parts of an expression should be the <em>same</em> object, or something should point back at what contains it, the variants hold records, and those are shared and linked as <a href="graphs.html">chapter 4</a> described.</p>
+
+<h2>What this costs</h2>
+<ul>
+  <li><strong>A union is the slowest thing to read in a schema.</strong> A field of a known type is read by code that was generated for that type. A union needs a look at the header and a decision, every time.</li>
+  <li><strong>Each value pays for its header</strong>, a byte in most cases. A million numbers in a list of unions cost a million bytes more than a million numbers in a list of numbers.</li>
+  <li><strong>A schema made mostly of unions says little.</strong> The more of the shape you leave open, the more of the work moves from the schema to the reader. <a href="values.html">Chapter 10</a> takes that to its end.</li>
+</ul>
+
+<div class="note">
+  <p><strong>What these panels are.</strong></p>
+  <ul>
+    <li><strong>The bytes are Dagr's.</strong> Each panel shows a field of a packed node, without the label in front of it. The same encoder is checked against Dagr's reference writer.</li>
+    <li><strong>The first panel compares with a count.</strong> "A byte each" and the JSON line are sizes the page works out, to give the bits something to stand next to.</li>
+    <li><strong>The expression panel accepts little</strong>: whole numbers, names, plus, minus and brackets. It is a picture of nesting and no calculator.</li>
+  </ul>
+</div>
+
+<h2>Try it</h2>
+<ol>
+  <li>With the two-case enum, add cases one at a time. After how many does the list grow by a byte?</li>
+  <li>With <em>Status</em>, make a list of eight. How many bytes hold the cases? How many bytes would the numbers 200, 404 and 418 have needed as LEB128?</li>
+  <li>Tick all four flags. Which bits of the byte are still free, and what would a fifth flag cost?</li>
+  <li>Type <code>---5</code>. How many bytes does each minus sign cost, and why two rather than one?</li>
+  <li>Type <code>a + b</code> and then <code>(a + b) + c</code> and <code>a + b + c</code>. The last two mean the same. Which is smaller, and what did the brackets cost?</li>
+</ol>
+
+<h2>What comes next</h2>
+<p>Enums took a few bits each once they stood in a list, and a sum wrote its headers apart from its values. Both are cases of one idea: a list is more than its elements one after another. <a href="lists.html">Chapter 9</a> is about lists, including lists with gaps in them and lists whose elements are not all of one kind.</p>
+
+<nav class="chapters" data-here="kinds.html" aria-label="Chapters"></nav>
+</main>
+
+<script src="guide.js"></script>
+<script src="floats.js"></script>
+<script src="kinds.js"></script>
+<script>
+function hexOf(byte) { return (byte < 16 ? "0" : "") + byte.toString(16); }
+function picker(into, items, chosen, pick) {
+  into.textContent = "";
+  items.forEach(function (item) {
+    var b = document.createElement("button");
+    b.type = "button"; b.textContent = item[1]; b.style.margin = "0 6px 4px 0";
+    if (chosen !== undefined) b.setAttribute("aria-pressed", item[0] == chosen);
+    b.addEventListener("click", function () { pick(item[0]); });
+    into.appendChild(b);
+  });
+}
+
+// A list of enum cases: a few bits each.
+(function () {
+  var root = document.getElementById("enum"), say = root.querySelector(".say"), list = root.querySelector(".sizes");
+  var ENUMS = {
+    coin: { label: "Coin, 2 cases", bits: 1, cases: ["heads", "tails"], start: [0, 1, 1, 0, 1] },
+    status: { label: "Status, 3 cases", bits: 2, cases: ["ok", "notFound", "teapot"], values: [200, 404, 418], start: [0, 0, 1, 0, 2, 0, 0, 0, 0] },
+    day: { label: "Weekday, 7 cases", bits: 4, cases: ["mon", "tue", "wed", "thu", "fri", "sat", "sun"], start: [0, 1, 2, 5, 6] }
+  };
+  var which = "status", codes = ENUMS[which].start.slice();
+  function show() {
+    var e = ENUMS[which], part = Kinds.enumList(codes, e.bits, false, e.cases), names = codes.map(function (c) { return e.cases[c]; });
+    picker(root.querySelector("[data-pick=which]"), Object.keys(ENUMS).map(function (k) { return [k, ENUMS[k].label]; }), which,
+      function (k) { which = k; codes = ENUMS[k].start.slice(); show(); });
+    picker(root.querySelector("[data-pick=cases]"), e.cases.map(function (c, i) { return [i, c]; }), undefined,
+      function (i) { if (codes.length < 400) codes.push(i); show(); });
+    var rows = [["as names, in JSON", JSON.stringify(names).length, "k-text"],
+                ["as a byte each", Kinds.enumList(codes, 8, false).bytes.length, "k-size"],
+                ["in Dagr: " + plural(e.bits, "bit") + " each", part.bytes.length, "k-number"]];
+    var most = Math.max(rows[0][1], 1);
+    list.textContent = "";
+    rows.forEach(function (r) {
+      var line = document.createElement("div");
+      line.className = "line";
+      line.innerHTML = "<span>" + r[0] + '</span><span class="n">' + plural(r[1], "byte") + '</span><span class="track"><i class="' + r[2] + '" style="width:' + 100 * r[1] / most + '%"></i></span>';
+      list.appendChild(line);
+    });
+    root.querySelector(".words").textContent = !codes.length ? "an empty list" :
+      (e.values ? "the program reads: " + codes.map(function (c) { return e.values[c]; }) : "the list: " + names).toString().replace(/,/g, ", ").slice(0, 260) + (codes.length > 40 ? " …" : "");
+    var head = part.regions[2] ? part.regions[2].start : part.bytes.length, used = codes.length * e.bits;
+    drawBytes(root.querySelector(".bytes"), part.bytes.slice(0, 48), function (at, bit) {
+      if (at < head) return "ctl";
+      return (at - head) * 8 + bit < used ? "" : "idle";
+    });
+    say.textContent = plural(codes.length, "case") + " of " + plural(e.bits, "bit") + ": " + plural(Math.ceil(used / 8), "byte") +
+      ", after " + plural(head, "byte") + " that say how long the list is and how many it holds." + (part.bytes.length > 48 ? " The first 48 bytes are shown." : "");
+  }
+  root.querySelector("[data-do=back]").addEventListener("click", function () { codes.pop(); show(); });
+  root.querySelector("[data-do=many]").addEventListener("click", function () {
+    for (var i = 0; i < 20 && codes.length < 400; i++) codes.push(Math.floor(Math.random() * ENUMS[which].cases.length));
+    show();
+  });
+  show();
+})();
+
+// Flags: each case is one bit of a byte.
+(function () {
+  var root = document.getElementById("flags"), say = root.querySelector(".say"), NAMES = ["family", "friend", "colleague", "vip"];
+  function show() {
+    var mask = 0, on = [];
+    NAMES.forEach(function (n, i) { if (root.querySelector("[name=f" + i + "]").checked) { mask |= 1 << i; on.push(n); } });
+    drawBytes(root.querySelector(".bytes"), [mask], function (at, bit) { return bit > 3 ? "idle" : mask >> bit & 1 ? "ctl" : ""; });
+    say.textContent = (on.length ? on.join(" and ") : "no label") + ": the byte is " + mask + ". The lowest bit is family, the next friend, and so on. Four bits are spare.";
+  }
+  root.addEventListener("input", show); show();
+})();
+
+// A union that contains itself: an expression, as a tree and as bytes.
+(function () {
+  var root = document.getElementById("expr"), say = root.querySelector(".say"), hex = root.querySelector(".hex");
+  var tree = root.querySelector("[data-of=tree]"), chosen = "0";
+  function spell(e) {
+    var k = Object.keys(e)[0], v = e[k];
+    return k == "num" ? String(v) : k == "name" ? v : k == "neg" ? "-" + (v.sum ? "(" + spell(v) + ")" : spell(v)) :
+      v.map(function (x) { return x.sum ? "(" + spell(x) + ")" : spell(x); }).join(" + ");
+  }
+  function lines(e, path, depth, out) {
+    var k = Object.keys(e)[0], v = e[k];
+    out.push({ path: path, depth: depth, text: k == "num" ? "the number " + v : k == "name" ? "the name " + v : k == "neg" ? "the negative of" : "a sum of " + plural(v.length, "term"), all: spell(e) });
+    if (k == "neg") lines(v, path + ".0", depth + 1, out);
+    if (k == "sum") v.forEach(function (x, i) { lines(x, path + "." + i, depth + 1, out); });
+    return out;
+  }
+  function inside(owner) { return owner == chosen || owner.indexOf(chosen + ".") == 0; }
+  function show() {
+    var e = Kinds.parse(root.querySelector("[name=e]").value);
+    if (!e) { say.textContent = "That is not an expression this panel knows: use whole numbers, names, + and -, and brackets."; return; }
+    var part = Kinds.expression(e), all = lines(e, "0", 0, []);
+    if (!all.some(function (l) { return l.path == chosen; })) chosen = "0";
+    tree.textContent = "";
+    all.forEach(function (l) {
+      var li = document.createElement("li");
+      li.textContent = l.text; li.tabIndex = 0; li.style.marginLeft = Math.min(l.depth, 8) * 14 + "px"; li.style.paddingLeft = "10px";
+      if (l.path == chosen) li.className = "now";
+      ["click", "focus"].forEach(function (ev) { li.addEventListener(ev, function () { if (chosen != l.path) { chosen = l.path; show(); tree.children[all.indexOf(l)].focus(); } }); });
+      tree.appendChild(li);
+    });
+    hex.textContent = "";
+    var lit = 0;
+    part.regions.forEach(function (r) {
+      for (var at = r.start; at < r.stop; at++) (function (at) {
+        var b = document.createElement("button"), h = hexOf(part.bytes[at]);
+        b.type = "button"; b.textContent = h; b.className = "k-" + r.kind + (inside(r.owner) ? "" : " dim");
+        if (inside(r.owner)) lit++;
+        b.setAttribute("aria-label", "byte " + at + ", " + h + ", " + r.text);
+        ["mouseenter", "focus", "click"].forEach(function (ev) { b.addEventListener(ev, function () { say.textContent = "byte " + at + " = " + h + ": " + r.text + "."; }); });
+        hex.appendChild(b);
+      })(at);
+    });
+    root.querySelector("[data-cap=bytes]").textContent = "As bytes: " + part.bytes.length;
+    var now = all.filter(function (l) { return l.path == chosen; })[0];
+    say.textContent = (chosen == "0" ? "The whole expression" : "\"" + now.all + "\"") + " is " + plural(lit, "byte") + (chosen == "0" ? "" : " of the " + part.bytes.length) + ". Choose a line, or point at a byte.";
+  }
+  root.addEventListener("input", function () { chosen = "0"; show(); }); show();
+})();
+</script>
+</body>
+</html>

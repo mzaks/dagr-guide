@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Data without a fixed shape, next to CBOR</title>
-<meta name="description" content="Some data has no schema: settings, attributes, whatever a stranger sent. CBOR was made for it. How a format that always has a schema, like Dagr, holds such data anyway, what that costs next to CBOR, and what a schema is worth. The eighth chapter of a guide to Dagr.">
+<meta name="description" content="Some data has no schema: settings, attributes, whatever a stranger sent. CBOR was made for it. How a format that always has a schema, like Dagr, holds such data anyway, what that costs next to CBOR, and what a schema is worth. The tenth chapter of a guide to Dagr.">
 <link rel="icon" href="logo.png" type="image/png">
 <link rel="stylesheet" href="guide.css">
 </head>
@@ -12,7 +12,7 @@
 <header class="top">
   <div class="in">
     <div class="crumbs"><a href="./"><img src="logo.png" alt="Dagr"></a><span>A guide to binary formats, and to Dagr</span><span class="draft">draft</span></div>
-    <p class="badge"><b>8</b> Chapter eight</p>
+    <p class="badge"><b>10</b> Chapter ten</p>
     <h1>Data without a <em>fixed shape</em>, next to CBOR</h1>
     <p class="lead">The last two chapters compared formats that all need a schema. Some data does not have one: a settings file, the attributes someone attached to a log line, a record from a program you have never seen. CBOR was made for exactly that. Dagr always has a schema, and can still hold it.</p>
   </div>
@@ -145,7 +145,7 @@ Entry = Node("Entry", fields=[
 </ol>
 
 <h2>What comes next</h2>
-<p><a href="token.html">Chapter 9</a> is about data that must be trusted: a signed token of the kind that JSON Web Tokens made common. It needs bytes that are the same every time, and a place beside the data for a signature, which is what Dagr's headers are for.</p>
+<p><a href="token.html">Chapter 11</a> is about data that must be trusted: a signed token of the kind that JSON Web Tokens made common. It needs bytes that are the same every time, and a place beside the data for a signature, which is what Dagr's headers are for.</p>
 
 <nav class="chapters" data-here="values.html" aria-label="Chapters"></nav>
 </main>

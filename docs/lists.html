@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lists: gaps, bits and mixed elements</title>
+<meta name="description" content="A list is more than its elements one after another. How Dagr writes lists of numbers, of yes and no, of text and of enums; lists in which some positions are empty; and lists whose elements are not all of one kind. What that buys, what it costs, and what other formats do. The ninth chapter of a guide to Dagr.">
+<link rel="icon" href="logo.png" type="image/png">
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<header class="top">
+  <div class="in">
+    <div class="crumbs"><a href="./"><img src="logo.png" alt="Dagr"></a><span>A guide to binary formats, and to Dagr</span><span class="draft">draft</span></div>
+    <p class="badge"><b>9</b> Chapter nine</p>
+    <h1>Lists: gaps, bits and <em>mixed elements</em></h1>
+    <p class="lead">Most of the bytes in most data are in lists. A record has a dozen fields, and one of them is a list of ten thousand things. So how a format writes a list decides more about its size and speed than anything else it does. This chapter is about what Dagr does with them, and about two kinds of list most formats do not have.</p>
+  </div>
+</header>
+<main>
+
+<h2>A list knows what it holds</h2>
+<p>The plain way to write a list is a count and then the elements, each written as it would be on its own. Most formats stop there. But a list has something a single value lacks: all its elements are of one type, and the writer sees them all before it writes any. Decisions can be made once for the whole list.</p>
+<p>The layouts built for fast access use that for speed. A list of numbers is one block of fixed-width values, so the thousandth is found by multiplying, as <a href="tables.html">chapter 7</a> and <a href="align.html">chapter 13</a> show. This chapter is about the packed layout, which uses it for size. Choose what the list holds.</p>
+
+<div class="play" id="list">
+  <div class="bar">
+    <span>a list of:</span><span data-pick="kind"></span>
+  </div>
+  <div class="bar">
+    <label>elements <input type="text" name="items" aria-label="the elements, separated by commas; a dash is an empty position"></label>
+    <label><input type="checkbox" name="gaps"> the schema allows gaps</label>
+  </div>
+  <div class="sizes list" role="group" aria-label="the same list in JSON and in Dagr"></div>
+  <div class="stage"><div class="hex" role="group" aria-label="the list as bytes"></div></div>
+  <div class="legend"><span><i class="k-size"></i>how long, how many, lengths</span><span><i class="k-frame"></i>which positions are empty</span><span><i class="k-shape"></i>which elements are written the long way</span><span><i class="k-number"></i>values</span><span><i class="k-text"></i>text</span></div>
+  <div class="say" aria-live="polite"></div>
+</div>
+
+<ul>
+  <li><strong>Every list starts the same way</strong>: how many bytes it takes, so a reader can step over it, and how many elements it has.</li>
+  <li><strong>Whole numbers</strong> are each written the shorter way, LEB128 or plain bytes. One bit per element would have to say which. Usually they all go the same way, and then two bits next to the count say so for the whole list, and the bits per element are left out. Try <code>3, 70, 1000</code>, then make one of them <code>3000000</code>.</li>
+  <li><strong>Yes and no</strong> take one bit each.</li>
+  <li><strong>Enums</strong> take one, two or four bits each, as in <a href="kinds.html">chapter 8</a>.</li>
+  <li><strong>Text</strong> is each text with its length in front. There is nothing to share between the elements here.</li>
+  <li><strong>Records</strong> in a list are written whole, one after another, each with its own length.</li>
+</ul>
+
+<h2>Lists with gaps</h2>
+<p>A sensor reports every minute, and sometimes it has nothing to report. A column of a table has cells that were never filled in. The honest way to store that is a list in which a position can be empty, and it is different from a list that is shorter, and different from a list with a zero in it.</p>
+<p>Tick "the schema allows gaps" above and put a dash where a value is missing: <code>3, -, 1000, -, -, 70</code>.</p>
+<ul>
+  <li><strong>One bit per position says whether it is empty.</strong> That is all an empty position costs.</li>
+  <li><strong>The values that exist are written with no holes between them.</strong> An empty position takes no room among the values, whatever the type. A list of a thousand positions with ten values in it is 125 bytes of bits and ten values.</li>
+  <li><strong>The schema says which kind of list it is.</strong> <code>[u32]</code> has no gaps and no bits for them. <code>[u32?]</code> has both. A list that never has gaps does not pay for the possibility.</li>
+</ul>
+
+<h3>The same elsewhere</h3>
+<ul>
+  <li><strong>JSON</strong> has it: <code>[3, null, 1000]</code>, at four bytes for each <code>null</code>.</li>
+  <li><strong>Protocol Buffers</strong> does not. A repeated field holds values and nothing else. The usual way out is to wrap each number in a message of its own, which costs at least two bytes per element, the present ones included.</li>
+  <li><strong>FlatBuffers and Cap'n Proto</strong> do not for numbers. A list of numbers is a block, and a block has no holes. People pick a value that means "none", such as −1, and hope it never occurs as data.</li>
+  <li><strong>The formats built for tables of data</strong> have had this for a long time. Apache Arrow keeps a bit per position apart from the values. Parquet also leaves the missing values out, which is what Dagr does.</li>
+</ul>
+
+<h2>Lists of mixed elements</h2>
+<p>The last chapter ended with unions: a value that is one of several kinds. Put those in a list and you have something schemas usually cannot say: a list whose elements are not all of one type, and are typed all the same. A column of a spreadsheet is the everyday example.</p>
+
+<pre class="code" data-lang="python">UnionType("Cell", types=[("whole", t.i64), ("real", t.f64), ("text", t.utf8), ("flag", t.bool)])
+
+"column" >> t.ref("Cell").array_with_optionals</pre>
+
+<p>Type a column. A dash is an empty cell, <code>yes</code> and <code>no</code> are flags, and anything that is not a number is text.</p>
+
+<div class="play" id="cells">
+  <div class="bar">
+    <label>cells <input type="text" name="items" value="7, hi, 2.5, -, yes, -70000, 0.1" aria-label="cells, separated by commas; a dash is an empty cell"></label>
+    <label><input type="checkbox" name="gaps" checked> the schema allows gaps</label>
+  </div>
+  <div class="bar"><span>light up:</span><span data-pick="cell"></span></div>
+  <div class="sizes list" role="group" aria-label="what the bytes of the list are spent on"></div>
+  <div class="stage"><div class="hex" role="group" aria-label="the column as bytes"></div></div>
+  <div class="legend"><span><i class="k-size"></i>how long, how many, lengths</span><span><i class="k-frame"></i>which cells are empty</span><span><i class="k-shape"></i>headers: what each cell is</span><span><i class="k-number"></i>numbers and flags</span><span><i class="k-text"></i>text</span></div>
+  <div class="say" aria-live="polite"></div>
+</div>
+
+<ul>
+  <li><strong>The headers stand together, in front.</strong> A single union is a header and then its value. A list of them is all the headers, then all the values. Light up one cell and you find it in two places.</li>
+  <li><strong>That is what makes the list more than a pile.</strong> "Which cells are text?" or "is there anything in here I do not understand?" is answered from the headers alone, a byte per cell, without touching a value.</li>
+  <li><strong>Each value is as small as its type allows.</strong> The 7 is one byte, the 2.5 is a 16-bit float, the yes is a byte. The header carries, besides the variant, how the value was written. So no value needs a length of its own unless it is text or something that nests.</li>
+  <li><strong>Gaps work as before</strong>: a bit per position, and an empty cell has neither a header nor a value. With gaps the list also says how long the headers are in all, so that a reader can find where the values begin.</li>
+  <li><strong>An unknown variant can be stepped over.</strong> A reader built from an older schema reads the cells it knows and reports the others as unknown, because every header says how long its value is.</li>
+</ul>
+
+<h3>The same elsewhere</h3>
+<ul>
+  <li><strong>JSON and CBOR</strong> allow mixed lists freely, because every value says what it is anyway. Nothing tells you in advance which kinds to expect.</li>
+  <li><strong>Protocol Buffers</strong> has no list of <code>oneof</code>. You write a message that holds the <code>oneof</code> and repeat the message. Each element then carries a label and a length around its value.</li>
+  <li><strong>FlatBuffers</strong> has lists of unions, as two lists side by side: the types and the pointers. It is the same split as Dagr's headers and values. The members are tables reached by pointer, so a plain number has to be wrapped in one.</li>
+  <li><strong>Cap'n Proto</strong> has no bare union to put in a list. You make a struct with a union in it, and every element is as large as the largest member.</li>
+</ul>
+
+<h2>What all this costs</h2>
+<p>These lists are small because nothing in them has a fixed size, and that has a price which is always the same one.</p>
+<ul>
+  <li><strong>To reach the hundredth element you pass the first ninety-nine.</strong> The values have different lengths, and with gaps you also count bits to learn which value belongs to which position. Reading a list from front to back is fast. Jumping into the middle is not.</li>
+  <li><strong>You can buy the jump back, list by list.</strong> A list of numbers marked <code>raw</code> is written at full width, as <a href="numbers.html">chapter 2</a> showed for floats, and then the hundredth is found by multiplying. Or the record uses a layout built for access, and all its lists are blocks.</li>
+  <li><strong>There are many encodings.</strong> Each combination in this chapter, of element type and with or without gaps, is laid out in its own way, about twenty in the packed layout alone, in every language Dagr generates code for. You do not see that as a user. It is the largest single piece of work in the format, and the place where two implementations are most likely to disagree, which is why every one of them is tested byte for byte against the others.</li>
+  <li><strong>Lists of unions are the most general and the slowest.</strong> A list of numbers is read by a loop over numbers. A list of cells is a decision per element. If all your cells are numbers, say so in the schema.</li>
+</ul>
+
+<div class="note">
+  <p><strong>What these panels are.</strong></p>
+  <ul>
+    <li><strong>The bytes are Dagr's</strong>: a field of a packed node, without the label in front. The encoder is checked against Dagr's reference writer for every kind of list on this page, with and without gaps.</li>
+    <li><strong>The JSON size is the list as compact JSON</strong>, counted by the page.</li>
+    <li><strong>Whole numbers here are <code>u32</code></strong>, from 0 to 4,294,967,295. Other widths work the same way with other limits.</li>
+  </ul>
+</div>
+
+<h2>Try it</h2>
+<ol>
+  <li>Make a list of eight small whole numbers. Then change one to <code>3000000</code>. Which bytes appear, and what would have happened if all eight were that large?</li>
+  <li>Make a list of sixteen yes/no values with gaps allowed, and leave ten of them empty. How many bytes hold the values?</li>
+  <li>With whole numbers and gaps allowed, compare <code>0, 0, 0, 0</code> with <code>-, -, -, -</code>. Then say what each one means.</li>
+  <li>In the column panel, make every cell a text. What do the headers look like, and what would a list of plain texts have saved?</li>
+  <li>Still in the column panel, find the cell whose value takes the most bytes for the least information. (Try <code>0.1</code>.)</li>
+  <li>Turn gaps off in the column panel with no empty cell in it. Which byte disappears besides the bits, and why was it needed?</li>
+</ol>
+
+<h2>What comes next</h2>
+<p>One union and lists of that union are enough to describe any data at all: a value is a number, a text, a list of values, or a set of named values. That is what JSON is, and what CBOR is in binary. <a href="values.html">Chapter 10</a> writes that schema in Dagr and puts the result next to CBOR, to see what a format built on schemas has to offer when there is no schema to speak of.</p>
+
+<nav class="chapters" data-here="lists.html" aria-label="Chapters"></nav>
+</main>
+
+<script src="guide.js"></script>
+<script src="floats.js"></script>
+<script src="kinds.js"></script>
+<script>
+function hexOf(byte) { return (byte < 16 ? "0" : "") + byte.toString(16); }
+function picker(into, items, chosen, pick) {
+  into.textContent = "";
+  items.forEach(function (item) {
+    var b = document.createElement("button");
+    b.type = "button"; b.textContent = item[1]; b.style.margin = "0 6px 4px 0";
+    b.setAttribute("aria-pressed", item[0] === chosen);
+    b.addEventListener("click", function () { pick(item[0]); });
+    into.appendChild(b);
+  });
+}
+function drawHex(hex, part, say, lit) {
+  hex.textContent = "";
+  part.regions.forEach(function (r) {
+    for (var at = r.start; at < r.stop; at++) (function (at) {
+      var b = document.createElement("button"), h = hexOf(part.bytes[at]);
+      b.type = "button"; b.textContent = h; b.className = "k-" + r.kind + (lit && !lit(r) ? " dim" : "");
+      b.setAttribute("aria-label", "byte " + at + ", " + h + ", " + r.text);
+      ["mouseenter", "focus", "click"].forEach(function (ev) { b.addEventListener(ev, function () { say.textContent = "byte " + at + " = " + h + ": " + r.text + "."; }); });
+      hex.appendChild(b);
+    })(at);
+  });
+}
+function line(list, label, bytes, most, track) {
+  var row = document.createElement("div");
+  row.className = "line";
+  row.innerHTML = "<span>" + label + '</span><span class="n">' + plural(bytes, "byte") + '</span><span class="track">' + track + "</span>";
+  list.appendChild(row);
+}
+function spent(part, most) {                     // one bar, split by what the bytes are
+  var by = {}, out = "";
+  part.regions.forEach(function (r) { by[r.kind] = (by[r.kind] || 0) + r.stop - r.start; });
+  ["size", "frame", "shape", "number", "text"].forEach(function (k) { if (by[k]) out += '<i class="k-' + k + '" style="width:' + 100 * by[k] / most + '%"></i>'; });
+  return out;
+}
+
+// A list of one kind of element, with or without gaps.
+(function () {
+  var root = document.getElementById("list"), say = root.querySelector(".say"), input = root.querySelector("[name=items]");
+  var STATUS = ["ok", "notFound", "teapot"];
+  var KINDS = {
+    numbers: { label: "whole numbers", start: "3, 70, 1000, 5, 12", gappy: "3, -, 1000, -, -, 70",
+               read: function (t) { return /^\d+$/.test(t) && Number(t) <= 4294967295 ? Number(t) : undefined; },
+               write: function (xs, gaps) { return Kinds.numbers(xs, gaps); }, hint: "whole numbers from 0 to 4294967295" },
+    bools: { label: "yes / no", start: "yes, no, no, yes, yes, no, yes, yes, no, yes", gappy: "yes, -, no, yes, -, yes",
+             read: function (t) { return /^(yes|true|1)$/i.test(t) ? true : /^(no|false|0)$/i.test(t) ? false : undefined; },
+             write: function (xs, gaps) { return Kinds.bools(xs, gaps); }, hint: "yes or no" },
+    statuses: { label: "statuses (an enum)", start: "ok, ok, notFound, ok, teapot, ok", gappy: "ok, -, notFound, -, teapot",
+                read: function (t) { var i = STATUS.map(function (s) { return s.toLowerCase(); }).indexOf(t.toLowerCase()); return i < 0 ? undefined : i; },
+                write: function (xs, gaps) { return Kinds.enumList(xs, 2, gaps, STATUS); }, json: function (x) { return STATUS[x]; }, hint: "ok, notFound or teapot" },
+    texts: { label: "text", start: "Ada, Grace, Alan", gappy: "Ada, -, Alan",
+             read: function (t) { return t; }, write: function (xs, gaps) { return Kinds.texts(xs, gaps); }, hint: "anything" }
+  };
+  var kind = "numbers";
+  function show() {
+    var k = KINDS[kind], gaps = root.querySelector("[name=gaps]").checked, bad = 0, dropped = 0, items = [];
+    picker(root.querySelector("[data-pick=kind]"), Object.keys(KINDS).map(function (x) { return [x, KINDS[x].label]; }), kind,
+      function (x) { kind = x; input.value = root.querySelector("[name=gaps]").checked ? KINDS[x].gappy : KINDS[x].start; show(); });
+    input.value.split(",").map(function (t) { return t.trim(); }).forEach(function (t) {
+      if (t === "") return;
+      if (t == "-") { if (gaps) items.push(null); else dropped++; return; }
+      var v = k.read(t);
+      if (v === undefined) bad++; else items.push(v);
+    });
+    items = items.slice(0, 64);
+    var part = k.write(items, gaps), json = JSON.stringify(items.map(function (x) { return x !== null && k.json ? k.json(x) : x; }));
+    var size = new TextEncoder().encode(json).length, most = Math.max(size, part.bytes.length, 1), list = root.querySelector(".sizes");
+    list.textContent = "";
+    line(list, "as JSON", size, most, '<i class="k-text" style="width:' + 100 * size / most + '%"></i>');
+    line(list, "in Dagr, as " + (gaps ? "a list with gaps" : "a list"), part.bytes.length, most, spent(part, most));
+    drawHex(root.querySelector(".hex"), part, say);
+    var empty = items.filter(function (x) { return x === null; }).length;
+    say.textContent = plural(items.length, "position") + (gaps ? ", " + empty + " of them empty" : "") + ": " + plural(part.bytes.length, "byte") + "." +
+      (dropped ? " " + plural(dropped, "dash") + " left out: this list has no gaps. Tick the box to allow them." : "") +
+      (bad ? " " + plural(bad, "entry") + " skipped: here an element is " + k.hint + "." : "") + " Point at a byte.";
+  }
+  input.value = KINDS[kind].start;
+  root.addEventListener("input", show); show();
+})();
+
+// A column of a spreadsheet: a list of unions, with gaps.
+(function () {
+  var root = document.getElementById("cells"), say = root.querySelector(".say"), chosen = null;
+  function read(t) {
+    if (t == "-") return null;
+    if (/^(yes|true)$/i.test(t)) return { flag: true };
+    if (/^(no|false)$/i.test(t)) return { flag: false };
+    if (/^[+-]?\d+$/.test(t)) { var n = BigInt(t); if (n >= -(1n << 63n) && n < 1n << 63n) return { whole: t.replace(/^\+/, "") }; }
+    if (/^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(t)) return { real: Number(t) };
+    return { text: t };
+  }
+  function show() {
+    var gaps = root.querySelector("[name=gaps]").checked, dropped = 0;
+    var items = root.querySelector("[name=items]").value.split(",").map(function (t) { return t.trim(); }).filter(Boolean).map(read)
+      .filter(function (c) { if (c === null && !gaps) { dropped++; return false; } return true; }).slice(0, 40);
+    if (chosen !== null && chosen >= items.length) chosen = null;
+    var part = Kinds.cells(items, gaps), names = items.map(function (c, i) {
+      return [i, (i + 1) + ": " + (c === null ? "empty" : Object.keys(c)[0])];
+    });
+    picker(root.querySelector("[data-pick=cell]"), [[null, "everything"]].concat(names), chosen, function (i) { chosen = i; show(); });
+    var list = root.querySelector(".sizes"), json = JSON.stringify(items.map(function (c) { return c === null ? null : c.whole !== undefined ? Number(c.whole) : c[Object.keys(c)[0]]; }));
+    var size = new TextEncoder().encode(json).length, most = Math.max(size, part.bytes.length, 1);
+    list.textContent = "";
+    line(list, "as JSON", size, most, '<i class="k-text" style="width:' + 100 * size / most + '%"></i>');
+    line(list, "in Dagr", part.bytes.length, most, spent(part, most));
+    drawHex(root.querySelector(".hex"), part, say, chosen === null ? null : function (r) { return r.owner === chosen; });
+    var lit = part.regions.filter(function (r) { return r.owner === chosen; }).reduce(function (n, r) { return n + r.stop - r.start; }, 0);
+    say.textContent = (chosen === null ? plural(items.length, "cell") + ": " + plural(part.bytes.length, "byte") + "."
+      : items[chosen] === null ? "Cell " + (chosen + 1) + " is empty: one bit among the grey bytes, and nothing else."
+      : "Cell " + (chosen + 1) + " is " + plural(lit, "byte") + ": its header among the headers, its value among the values.") +
+      (dropped ? " " + plural(dropped, "dash") + " left out: this list has no gaps." : "") + " Point at a byte.";
+  }
+  root.addEventListener("input", function () { chosen = null; show(); }); show();
+})();
+</script>
+</body>
+</html>
