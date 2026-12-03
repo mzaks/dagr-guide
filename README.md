@@ -13,6 +13,9 @@ the `docs` folder of `main`). No build step for the pages themselves.
 - `records.html` writes one record as JSON, CBOR, Protocol Buffers and FlatBuffers in the
   browser (`docs/formats.js`). `node tools/check_formats.js` compares those bytes with
   `flatc`, `protoc` and `cbor2` (set `PYTHON` to an interpreter that has cbor2).
+- `packed.html` writes one message as a Dagr packed node and as Protocol Buffers in the
+  browser (`docs/packed.js`, a port of the reference writer's packed stores for five field
+  types). `python3 tools/check_packed.py` compares it with the reference writer and `protoc`.
 - From `flavours.html` on, the bytes on a page are written by Dagr's reference writer and
   explained by `dagr explain`. `tools/build_flavours.py` produces `docs/data/flavours.js`
   from `tools/team_schema.py`; the result is committed, so readers and Pages need neither

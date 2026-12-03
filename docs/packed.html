@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Packed, next to Protocol Buffers</title>
+<meta name="description" content="Dagr's packed layout and Protocol Buffers are the same idea, a label in front of every value, with different decisions in the details. One message in both, byte by byte, and what each decision buys and costs. The sixth chapter of a guide to Dagr.">
+<link rel="icon" href="logo.png" type="image/png">
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<header class="top">
+  <div class="in">
+    <div class="crumbs"><a href="./"><img src="logo.png" alt="Dagr"></a><span>A guide to binary formats, and to Dagr</span><span class="draft">draft</span></div>
+    <p class="badge"><b>6</b> Chapter six</p>
+    <h1>Packed, next to <em>Protocol Buffers</em></h1>
+    <p class="lead">Protocol Buffers made one idea ordinary: put a small label in front of each value, and a reader can skip what it does not know. Dagr's packed layout is the same idea. This chapter puts the two side by side, because the places where they differ are the places where a format's designers had to choose.</p>
+  </div>
+</header>
+<main>
+
+<h2>The same message, twice</h2>
+<p>A sensor sends a reading: where it is, a counter, how the counter changed, a temperature and a few raw samples. Here it is as a Protocol Buffers schema and as a Dagr one.</p>
+<pre><code>message Reading {
+  string sensor = 1;
+  uint32 count = 2;
+  int32 delta = 3;
+  float temp = 4;
+  repeated uint32 samples = 5;
+}</code></pre>
+<pre><code data-lang="python">Node("Reading", fields=[
+    "sensor"  >> t.utf8 >> required,
+    "count"   >> t.u32 >> required,
+    "delta"   >> t.i32 >> required,
+    "temp"    >> t.f32 >> required,
+    "samples" >> t.u16.array >> required,
+], packed=True)</code></pre>
+<p>Both formats write this as a run of pairs, a label and then a value, one field after another. <a href="records.html">Chapter 3</a> called that "by label". Change the values below and compare the two results. The colours are the usual ones.</p>
+
+<div class="play" id="message">
+  <div class="bar">
+    <button type="button" data-set="everyday">everyday values</button>
+    <button type="button" data-set="large">large values</button>
+    <button type="button" data-set="tiny">nearly empty</button>
+  </div>
+  <div class="bar">
+    <label>sensor <input type="text" class="short" name="sensor" aria-label="sensor"></label>
+    <label>count <input type="text" class="short" name="count" inputmode="numeric" aria-label="count"></label>
+    <label>delta <input type="text" class="short" name="delta" aria-label="delta"></label>
+    <label>temp <input type="text" class="short" name="temp" aria-label="temperature"></label>
+    <label>samples <input type="text" name="samples" aria-label="samples, separated by commas"></label>
+    <label><input type="checkbox" name="sint"> declare <code>delta</code> as <code>sint32</code></label>
+  </div>
+  <div class="stage">
+    <h3 class="cap" data-of="dagr"></h3>
+    <div class="hex" data-of="dagr" role="group" aria-label="the bytes of the Dagr packed node"></div>
+    <h3 class="cap" data-of="proto"></h3>
+    <div class="hex" data-of="proto" role="group" aria-label="the bytes of the Protocol Buffers message"></div>
+  </div>
+  <div class="legend"></div>
+  <div class="say" aria-live="polite"></div>
+</div>
+
+<p>The two results look alike, as you would expect from the same idea: a label, a value, a label, a value. Where they differ, a decision differs.</p>
+<ul>
+  <li><strong>Who decides how a number is written.</strong> In Protocol Buffers the schema decides, once, for every value that field will ever hold: <code>uint32</code> means LEB128, <code>fixed32</code> means four bytes. Choose "large values": a count of four billion takes five bytes as LEB128, one more than the number is wide. In Dagr the writer decides for each value. It writes whichever of the two is shorter, and one bit of the tag says which.</li>
+  <li><strong>Negative numbers.</strong> With everyday values <code>delta</code> is <code>-3</code>, and Protocol Buffers' <code>int32</code> writes ten bytes for it, the problem from <a href="numbers.html">chapter 2</a>. Tick the box to declare the field <code>sint32</code> and it folds the number first. That is a fine fix if you knew, when you wrote the schema, that the field would go negative, and you cannot change your mind later. Dagr folds every signed number.</li>
+  <li><strong>Floats.</strong> Protocol Buffers writes a <code>float</code> as its four bytes, always. Dagr looks at the value: zero is a single byte, a whole number such as <code>21</code> is written as a whole number, and a value that a 16-bit float holds exactly, such as <code>21.5</code>, is written as one. Try <code>21.37</code>, which is none of those: four bytes, as in Protocol Buffers.</li>
+  <li><strong>Lists.</strong> Both write a list of numbers as one value: a length, then the elements. Dagr adds the number of elements, so a reader can make room before it reads them, and writes each element the shorter way. If some elements are short and some are not, that costs a bit per element to say which.</li>
+  <li><strong>Two bytes at the front.</strong> Dagr's version begins with a framing byte and the length of the node. A Protocol Buffers message has neither. It does not say where it ends, so whatever carries it has to. Choose "nearly empty" to see how much those two bytes weigh when there is little else.</li>
+</ul>
+<p>None of this makes one format smaller than the other in general. With everyday values and <code>delta</code> declared <code>sint32</code>, Protocol Buffers is the smaller one, by the two bytes at the front. What Dagr's choices do is make the size depend less on guesses made when the schema was written.</p>
+
+<h2>What a label is</h2>
+<p>The larger difference is in the label itself. In Protocol Buffers the label is a <strong>number that a person chose</strong> and wrote into the schema. In Dagr it is the field's <strong>position in the schema</strong>: the first field is 0, the next is 1. That sounds like a detail, and almost everything else follows from it.</p>
+<p>Below, the same reading again. Choose how the Protocol Buffers fields are numbered and in which order they were written, and then ask for one field.</p>
+
+<div class="play" id="order">
+  <div class="bar">
+    <span>field numbers:</span><span data-pick="numbers"></span>
+  </div>
+  <div class="bar">
+    <span>order in the message:</span><span data-pick="order"></span>
+  </div>
+  <div class="bar">
+    <span>a reader wants only:</span><span data-pick="want"></span>
+  </div>
+  <div class="stage">
+    <h3 class="cap" data-of="dagr"></h3>
+    <div class="hex" data-of="dagr" role="group" aria-label="the bytes of the Dagr packed node"></div>
+    <h3 class="cap" data-of="proto"></h3>
+    <div class="hex" data-of="proto" role="group" aria-label="the bytes of the Protocol Buffers message"></div>
+  </div>
+  <div class="say" aria-live="polite"></div>
+</div>
+
+<h3>Numbers that people choose</h3>
+<p>Protocol Buffers was built inside Google for messages that many teams extend at once. Chosen numbers suit that well. Each team can be given a range, nobody has to coordinate, a deleted field leaves a hole that is never reused, and a field keeps its number for life wherever its line moves in the file. Choose "a range for each team" to see the price: labels above 15 no longer fit in one byte, and above 2047 they take three.</p>
+<p>A position needs none of that bookkeeping and stays small: Dagr's first 64 fields have one-byte tags. But a position is a weaker identity than a number, and the next section is about what that costs.</p>
+
+<h3>Any order, or one order</h3>
+<p>Because its labels are free-standing numbers, Protocol Buffers lets the fields of a message appear in any order. Writers usually emit them by number, but a reader may not rely on that. A field may even appear twice, and then the last one counts. Choose "another valid order": the message is as correct as before.</p>
+<p>Dagr's packed fields are always in schema order, with tags that only go up. Now ask for a field in the panel and compare what each reader has to look at.</p>
+<ul>
+  <li><strong>The Dagr reader stops when it arrives.</strong> Ask for <code>count</code>: it steps over <code>sensor</code>, reads <code>count</code>, and is done. Had <code>count</code> been absent, it would know as soon as it met a higher tag.</li>
+  <li><strong>The Protocol Buffers reader goes to the end</strong>, whatever you ask for and however the message is ordered. The field could still be coming, or coming again.</li>
+  <li><strong>Any order has its uses.</strong> Two Protocol Buffers messages glued together are a valid message, the merge of the two, and a writer can emit fields as it learns them. Dagr gives both up.</li>
+</ul>
+
+<h2>What position costs</h2>
+<p>This is where Dagr's packed layout is the weaker of the two, and you should know it before you choose it.</p>
+<ul>
+  <li><strong>Fields can only be added at the end.</strong> Insert one in the middle and every later field has a new position, which is a new label. Removing or reordering does the same. A field you no longer want stays in the schema, marked as deprecated, to keep its place. Dagr's <code>check</code> command compares a schema with the last one you built from and reports a change that would break old data, but the rule is still yours to live with.</li>
+  <li><strong>The bytes mean nothing without the schema.</strong> A Protocol Buffers label carries three bits that say what kind of value follows, so any tool can split any message into its fields without knowing what they are. Dagr's tag carries one bit. Whether the bytes after it are a four-byte number or a length is something only the schema says.</li>
+  <li><strong>So unknown fields are kept as a lump.</strong> An old reader that meets a tag beyond its schema cannot step over that one field, since it cannot tell how long it is. It does not have to: tags only go up and the node says how long it is, so everything from that tag to the end of the node is newer than the reader. It treats the rest as one piece, and can write it back unchanged.</li>
+  <li><strong>Everything around the format.</strong> Protocol Buffers has two decades of tools, an RPC system, and an implementation in any language you will meet. Dagr is young.</li>
+</ul>
+
+<h2>Reading without decoding first</h2>
+<p>A Protocol Buffers message is normally turned into objects before a program reads anything from it. That is a pass over all of the bytes and an allocation for every string, list and inner message, whether or not the program wanted them.</p>
+<p>Dagr also generates accessors that read from the bytes as they are. Asking a packed node for a field walks its tags up to that field and returns the value, or a view of it, and builds nothing. That is what the monotonic order in the last panel is for.</p>
+<p>The cost is the walk. A packed node has no table, so every request for a field starts again from the front, and asking a packed list for element <code>i</code> walks <code>i</code> elements. Reading a list by index in a loop is therefore slow in a way that is easy to miss. The generated code offers iterators for that, which go through a list once. And for a node with many fields that you read at random, the table of the regular layout is the better choice, which is the subject of chapter 7.</p>
+<p>How much any of this matters in practice depends on the data and the language. The measurements, with the code that produces them, are in <a href="https://codeberg.org/mzaks/dagr/src/branch/main/benchmarks/proto_vs_dagr">the repository's benchmarks</a>.</p>
+
+<h2>Side by side</h2>
+<table>
+  <tr><th></th><th>Protocol Buffers</th><th>Dagr, packed</th></tr>
+  <tr><td>a label is</td><td>a number someone chose</td><td>the field's position</td></tr>
+  <tr><td>order of fields</td><td>any, repeats allowed</td><td>schema order, once each</td></tr>
+  <tr><td>how a number is written</td><td>fixed by the schema</td><td>the shorter way, for each value</td></tr>
+  <tr><td>new fields</td><td>any free number</td><td>at the end only</td></tr>
+  <tr><td>readable without the schema</td><td>the structure, yes</td><td>no</td></tr>
+  <tr><td>one field out of many</td><td>read to the end</td><td>read up to it</td></tr>
+  <tr><td>a message knows its own length</td><td>no</td><td>yes</td></tr>
+</table>
+<p>One row is missing because it is not about the packed layout. A Protocol Buffers message is a tree, with everything that <a href="graphs.html">chapter 4</a> said about trees. A Dagr packed node is a tree too, but it can sit inside a graph: a regular node can hold packed ones, share them, and be reached by pointer. <a href="flavours.html">Chapter 5</a> showed that mix.</p>
+
+<div class="note">
+  <p><strong>What these panels are.</strong></p>
+  <ul>
+    <li><strong>The bytes are computed in your browser.</strong> The Dagr side is a port of the packed part of Dagr's reference writer, for exactly these five field types. A check that ships with this guide compares it with the reference writer, and the Protocol Buffers side with <code>protoc</code>, over a few hundred messages: the bytes are identical.</li>
+    <li><strong>The Protocol Buffers fields are declared <code>optional</code></strong>, so that a zero is written and not left out. Without it, proto3 omits any field that holds its default.</li>
+    <li><strong>The faded bytes are a count of what must be looked at</strong>, not a measurement of speed.</li>
+  </ul>
+</div>
+
+<h2>Try it</h2>
+<ol>
+  <li>Find the smallest <code>count</code> for which Dagr writes four plain bytes. What does Protocol Buffers write for the same number?</li>
+  <li>Set the samples to <code>1, 2, 300</code>, then to <code>1, 2, 3</code>, then to <code>300, 400, 500</code>. Dagr's list changes shape each time. What are the three shapes?</li>
+  <li>Find a temperature that Dagr writes in one byte, in two, in three and in four.</li>
+  <li>In the second panel, give each team a range and ask for <code>sensor</code>. How many bytes does each reader look at? Now put the fields in another order. What changed, and for which reader?</li>
+  <li>You want to delete <code>delta</code> from the schema. Describe what you would do in each format, and what an old reader sees afterwards.</li>
+</ol>
+
+<h2>What comes next</h2>
+<p>Chapter 7, not written yet, does the same for the regular layout and its relatives, FlatBuffers and Cap'n Proto: formats that spend bytes on tables and pointers so that a reader can go straight to what it wants.</p>
+
+<nav class="chapters" data-here="packed.html" aria-label="Chapters"></nav>
+</main>
+
+<script src="guide.js"></script>
+<script src="packed.js"></script>
+<script>
+var KINDS = [["number", "numbers"], ["text", "text"], ["size", "lengths and counts"],
+             ["shape", "labels, tags, and bits that say how"], ["frame", "framing"]];
+function hexOf(byte) { return (byte < 16 ? "0" : "") + byte.toString(16); }
+// A buffer with its regions as cells; `seen` fades the bytes a reader skips.
+function drawRegions(hex, say, out, seen) {
+  hex.textContent = "";
+  out.bytes.forEach(function (byte, at) {
+    var r = out.regions.filter(function (x) { return at >= x.start && at < x.stop; })[0];
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "k-" + r.kind + (seen && !seen[at] ? " dim" : ""); b.textContent = hexOf(byte);
+    b.setAttribute("aria-label", "byte " + at + ", " + hexOf(byte) + ", " + r.text);
+    function pick() {
+      document.querySelectorAll(".hex .on").forEach(function (o) { o.classList.remove("on"); });
+      for (var i = r.start; i < r.stop; i++) hex.children[i].classList.add("on");
+      say.textContent = "byte " + at + " = " + hexOf(byte) + ": " + r.text + ".";
+    }
+    ["mouseenter", "focus", "click"].forEach(function (e) { b.addEventListener(e, pick); });
+    hex.appendChild(b);
+  });
+}
+function count(seen) { return seen.filter(Boolean).length; }
+
+// One reading, both formats, values you can change.
+(function () {
+  var root = document.getElementById("message"), say = root.querySelector(".say");
+  var SETS = {
+    everyday: ["kitchen", "12", "-3", "21.5", "18, 19, 21"],
+    large: ["kitchen", "4000000000", "2000000000", "21.37", "300, 4000, 65000"],
+    tiny: ["", "0", "0", "0", ""]
+  };
+  var NAMES = ["sensor", "count", "delta", "temp", "samples"];
+  function input(name) { return root.querySelector("[name=" + name + "]"); }
+  function whole(text, least, most) {
+    var v = Enc.parse(text);
+    return v === null ? 0 : Number(v < least ? least : v > most ? most : v);
+  }
+  function message() {
+    var temp = parseFloat(input("temp").value.replace(/^(-?)inf.*/i, "$1Infinity"));
+    return {
+      sensor: input("sensor").value,
+      count: whole(input("count").value, 0n, 4294967295n),
+      delta: whole(input("delta").value, -2147483648n, 2147483647n),
+      temp: /nan/i.test(input("temp").value) ? NaN : isNaN(temp) ? 0 : temp,
+      samples: input("samples").value.split(/[,\s]+/).filter(Boolean).slice(0, 40).map(function (s) { return whole(s, 0n, 65535n); })
+    };
+  }
+  function show() {
+    var m = message(), dagr = Packed.dagr(m), proto = Packed.proto(m, { sint: input("sint").checked });
+    [["dagr", dagr, "Dagr, packed"], ["proto", proto, "Protocol Buffers"]].forEach(function (x) {
+      root.querySelector(".cap[data-of=" + x[0] + "]").textContent = x[2] + ": " + plural(x[1].bytes.length, "byte");
+      drawRegions(root.querySelector(".hex[data-of=" + x[0] + "]"), say, x[1]);
+    });
+    root.querySelector(".legend").innerHTML = KINDS.map(function (k) { return '<span><i class="k-' + k[0] + '"></i>' + k[1] + "</span>"; }).join("");
+    var d = dagr.bytes.length, p = proto.bytes.length;
+    say.textContent = "Dagr " + d + ", Protocol Buffers " + p + ": " + (d == p ? "the same size." : (d < p ? "Dagr" : "Protocol Buffers") +
+      " is smaller by " + plural(Math.abs(d - p), "byte") + ".") + " Point at a byte.";
+  }
+  function set(name) { SETS[name].forEach(function (v, i) { input(NAMES[i]).value = v; }); show(); }
+  root.querySelectorAll("[data-set]").forEach(function (b) { b.addEventListener("click", function () { set(b.dataset.set); }); });
+  root.addEventListener("input", show);
+  set("everyday");
+})();
+
+// The same reading: how the label is chosen, the order of the fields, and
+// what a reader looks at to get one of them.
+(function () {
+  var root = document.getElementById("order"), say = root.querySelector(".say");
+  var M = { sensor: "kitchen", count: 12, delta: -3, temp: 21.5, samples: [18, 19, 21] };
+  var NUMBERS = { plain: { sensor: 1, count: 2, delta: 3, temp: 4, samples: 5 },
+                  teams: { sensor: 1, count: 2, delta: 100, temp: 101, samples: 3000 } };
+  var ORDERS = { number: null, other: ["samples", "temp", "sensor", "delta", "count"] };
+  var state = { numbers: "plain", order: "number", want: "count" };
+  var PICKS = {
+    numbers: [["plain", "1 to 5"], ["teams", "a range for each team: 1, 2, 100, 101, 3000"]],
+    order: [["number", "by number"], ["other", "another valid order"]],
+    want: Packed.FIELDS.map(function (f) { return [f, f]; })
+  };
+  function show() {
+    var dagr = Packed.dagr(M), proto = Packed.proto(M, { sint: true, numbers: NUMBERS[state.numbers], order: ORDERS[state.order] });
+    var seenD = Packed.touched("dagr", dagr, state.want), seenP = Packed.touched("proto", proto, state.want);
+    [["dagr", dagr, seenD, "Dagr, packed"], ["proto", proto, seenP, "Protocol Buffers"]].forEach(function (x) {
+      root.querySelector(".cap[data-of=" + x[0] + "]").textContent = x[3] + ": " + plural(x[1].bytes.length, "byte") +
+        ", the reader looks at " + count(x[2]);
+      drawRegions(root.querySelector(".hex[data-of=" + x[0] + "]"), say, x[1], x[2]);
+    });
+    say.textContent = "To read " + state.want + ": Dagr looks at " + count(seenD) + " of " + dagr.bytes.length + " bytes and stops; Protocol Buffers looks at " +
+      count(seenP) + " of " + proto.bytes.length + " and has gone to the end. Dagr's bytes do not change with the first two choices: it has no such choices.";
+  }
+  Object.keys(PICKS).forEach(function (key) {
+    var into = root.querySelector("[data-pick=" + key + "]");
+    PICKS[key].forEach(function (item) {
+      var b = document.createElement("button");
+      b.type = "button"; b.textContent = item[1]; b.style.margin = "0 6px 4px 0"; b.setAttribute("aria-pressed", item[0] == state[key]);
+      b.addEventListener("click", function () {
+        state[key] = item[0];
+        into.querySelectorAll("button").forEach(function (o) { o.setAttribute("aria-pressed", o == b); });
+        show();
+      });
+      into.appendChild(b);
+    });
+  });
+  show();
+})();
+</script>
+</body>
+</html>

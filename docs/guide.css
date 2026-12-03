@@ -202,3 +202,7 @@ svg.graph circle.out { fill: none; stroke-dasharray: 4 4; }
 #people .split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 #people pre.what { min-height: 20em; }
 @media (max-width: 640px) { #people .split { grid-template-columns: minmax(0, 1fr); } #people pre.what { min-height: 0; } }
+
+/* Chapter 6: two buffers one above the other, each under its name. */
+.play h3.cap { margin: 0 0 8px; font: 700 0.86rem/1.3 system-ui, sans-serif; }
+.play .hex + h3.cap { margin-top: 18px; }

@@ -9,7 +9,7 @@ var CHAPTERS = [
   ["Records: names, labels, tables", "records.html"],
   ["Graphs, not trees", "graphs.html"],
   ["One graph, four layouts", "flavours.html"],
-  ["Packed, next to Protocol Buffers", null],
+  ["Packed, next to Protocol Buffers", "packed.html"],
   ["Regular, next to FlatBuffers and Cap'n Proto", null],
   ["Data without a fixed shape", null],
   ["Headers, and a token", null],
