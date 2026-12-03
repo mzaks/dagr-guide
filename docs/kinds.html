@@ -122,7 +122,7 @@
   <li><strong>FlatBuffers</strong> has unions of tables, stored as a type byte and a pointer.</li>
   <li><strong>Cap'n Proto</strong> has unions inside a struct, with a 16-bit mark that says which member is in use.</li>
 </ul>
-<p>In all three binary formats a union lives inside a record. In Dagr it is a type of its own, which can be a field, an element of a list, or a variant of another union. The next chapter depends on that.</p>
+<p>In Protocol Buffers and Cap'n Proto a union lives inside a record. In Dagr it is a type of its own, which can be a field, an element of a list, or a variant of another union, whatever its variants hold. The next chapter depends on that.</p>
 
 <h2>A union that contains itself</h2>
 <p>A variant may be the union it belongs to. That sounds like a trick and is the ordinary way to describe anything that nests. Take arithmetic: an expression is a number, or a name, or the negative of an expression, or a sum of expressions.</p>

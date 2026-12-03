@@ -52,7 +52,7 @@
 <ul>
   <li><strong>One bit per position says whether it is empty.</strong> That is all an empty position costs.</li>
   <li><strong>The values that exist are written with no holes between them.</strong> An empty position takes no room among the values, whatever the type. A list of a thousand positions with ten values in it is 125 bytes of bits and ten values.</li>
-  <li><strong>The schema says which kind of list it is.</strong> <code>[u32]</code> has no gaps and no bits for them. <code>[u32?]</code> has both. A list that never has gaps does not pay for the possibility.</li>
+  <li><strong>The schema says which kind of list it is.</strong> A field declared <code>t.u32.array</code> has no gaps and no bits for them. One declared <code>t.u32.array_with_optionals</code> has both. A list that never has gaps does not pay for the possibility.</li>
 </ul>
 
 <h3>The same elsewhere</h3>

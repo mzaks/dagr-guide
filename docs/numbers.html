@@ -35,7 +35,7 @@
 
 <ul>
   <li><strong>Reading is as cheap as it gets.</strong> One load from memory, no decisions.</li>
-  <li><strong>A position can be computed.</strong> If every element of a list is four bytes, element 1000 is at byte 4000. That is what makes an array you can index.</li>
+  <li><strong>A position can be computed.</strong> If every element of a list is four bytes, element 1000 is at byte 4000. That is what makes a list you can index.</li>
   <li><strong>Small numbers waste space.</strong> Most numbers in real data are small: counts, ages, lengths, ids that started at 1. In a <code>u64</code>, the number 5 is one useful byte and seven zeros. Try it above.</li>
 </ul>
 
@@ -128,7 +128,7 @@
 <p>None of the three is the right answer everywhere, so Dagr uses all of them, each where its strength counts.</p>
 <table>
   <tr><th>scheme</th><th>good at</th><th>Dagr uses it for</th></tr>
-  <tr><td>fixed width</td><td>being read in place, being indexed</td><td>numbers in the layouts built for fast access, and arrays of numbers</td></tr>
+  <tr><td>fixed width</td><td>being read in place, being indexed</td><td>numbers in the layouts built for fast access, and lists of numbers</td></tr>
   <tr><td>LEB128</td><td>being small</td><td>lengths, counts, labels, and numbers in the layouts built for size</td></tr>
   <tr><td>V62</td><td>being followed and being filled in later</td><td>pointers from one part of a buffer to another</td></tr>
 </table>
@@ -236,7 +236,7 @@
 <p>Dagr writes a piece of text as its length in bytes, as a LEB128, and then the UTF-8 bytes. There is no terminating zero, so text may contain any character, and a reader can step over text it does not care about without looking inside.</p>
 
 <div class="note">
-  <p><strong>What these panels are.</strong> They compute the bytes in your browser, with about thirty lines of JavaScript that follow the same rules as Dagr's writers. They are not Dagr's code. From chapter 5 on, the bytes on the page are written by Dagr itself.</p>
+  <p><strong>What these panels are.</strong> They compute the bytes in your browser, with a little JavaScript that follows the same rules as Dagr's writers. The whole-number and text panels are small enough to check by eye. The float panels, including the 16-bit floats and the lists, are checked against Dagr's reference writer: the bytes are identical.</p>
 </div>
 
 <h2>Try it</h2>
