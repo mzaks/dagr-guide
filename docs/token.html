@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Headers, and a token you can trust</title>
+<meta name="description" content="A signed token says who you are and what you may do, and carries proof that nobody changed it. JSON Web Tokens made the idea common. The same token as a Dagr graph, with its signature in a header in front of the data, and a verifier you can try to fool. The ninth chapter of a guide to Dagr.">
+<link rel="icon" href="logo.png" type="image/png">
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<header class="top">
+  <div class="in">
+    <div class="crumbs"><a href="./"><img src="logo.png" alt="Dagr"></a><span>A guide to binary formats, and to Dagr</span><span class="draft">draft</span></div>
+    <p class="badge"><b>9</b> Chapter nine</p>
+    <h1>Headers, and a token you can <em>trust</em></h1>
+    <p class="lead">Some data has to prove where it came from. A login token says who you are and what you may do, and a server that receives one must know that nobody changed it on the way. That takes a signature, and the signature has to live somewhere. Dagr's place for it is a header in front of the data.</p>
+  </div>
+</header>
+<main>
+
+<h2>A token, the usual way</h2>
+<p>The usual form of such a token is a JSON Web Token, a JWT. It is three pieces of text joined by dots:</p>
+<ol>
+  <li><strong>A header</strong>, in JSON: which algorithm made the signature, and with which key.</li>
+  <li><strong>The claims</strong>, in JSON: who the token is about, who issued it, when it expires, what it allows.</li>
+  <li><strong>A signature</strong> over the first two pieces, made with a secret key.</li>
+</ol>
+<p>Each piece is then written in base64, an alphabet of 64 harmless characters, so that the whole token can travel anywhere text can. Base64 writes every three bytes as four characters.</p>
+<p>Below is such a token, and the same claims as a Dagr graph. Change the values and watch both.</p>
+
+<div class="play" id="token">
+  <div class="bar">
+    <label>subject <input type="text" class="short" name="subject" value="user-42" aria-label="subject"></label>
+    <label>issuer <input type="text" class="short" name="issuer" value="dagr.one" aria-label="issuer"></label>
+    <label>scopes <input type="text" class="short" name="scopes" value="read write" aria-label="scopes, separated by spaces"></label>
+    <label>secret key <input type="text" class="short" name="key" value="correct horse" aria-label="the secret key"></label>
+  </div>
+  <div class="stage">
+    <h3 class="cap" data-cap="jwt"></h3>
+    <p class="jwt" aria-label="the token as text"></p>
+    <p class="decoded"></p>
+    <h3 class="cap" data-cap="dagr"></h3>
+    <div class="hex" role="group" aria-label="the bytes of the Dagr token"></div>
+  </div>
+  <div class="legend"><span><i class="k-shape"></i>header, tags</span><span><i class="k-text"></i>text</span><span><i class="k-number"></i>numbers</span><span><i class="k-size"></i>lengths and counts</span><span><i class="k-pointer"></i>signature</span><span><i class="k-frame"></i>framing</span></div>
+  <div class="say" aria-live="polite"></div>
+</div>
+
+<p>The claims are the same and the signature is the same kind, 32 bytes from the same algorithm. What differs is everything around them.</p>
+<ul>
+  <li><strong>Names.</strong> The JWT's claims are JSON, so <code>"sub"</code>, <code>"iss"</code>, <code>"exp"</code> are in every token. That is why the standard gave them three-letter names. The Dagr claims are a packed node from <a href="packed.html">chapter 6</a>: a tag and a value each, and the schema holds the names.</li>
+  <li><strong>Numbers.</strong> A time is ten digits of text in the JWT and five bytes in Dagr.</li>
+  <li><strong>Base64, twice over.</strong> The JWT's signature is 32 bytes and takes 43 characters. Its JSON is text already and is still put through base64, which makes it a third longer again.</li>
+</ul>
+<p>The Dagr token is binary. If it has to travel where only text can, in a web request's header for example, it needs base64 too, once, over the whole token. The panel shows that size as well, because that is the fair comparison there.</p>
+
+<h2>Where the signature goes</h2>
+<p>Every Dagr buffer in this guide has started with a framing byte, and until now it was a dull one. Its two lowest bits say what follows. One of them means: <em>before the data, there is a header</em>.</p>
+<p>Point at the first bytes of the Dagr token above. After the <span class="key k-frame">framing</span> comes the header, a small packed node with a length in front, and after the header come the claims, exactly as they would be without one.</p>
+
+<pre class="code" data-lang="python">TOKEN = DataGraph("Token", root_type=t.ref("Claims"),
+    node_types=[
+        Node("Claims", fields=[
+            "subject"   >> t.utf8 >> required,
+            "issuer"    >> t.utf8 >> required,
+            "issuedAt"  >> t.u64 >> required,
+            "expiresAt" >> t.u64 >> required,
+            "scopes"    >> t.utf8.array >> required,
+        ], packed=True),
+    ],
+    header=Node("Seal", fields=[
+        "algorithm" >> t.utf8 >> required,
+        "keyId"     >> t.utf8 >> required,
+        "signature" >> t.data >> required,
+    ]))</pre>
+
+<p>The header is a node like any other, and what goes in it is up to you. Dagr brings no cryptography. When writing, it hands your code the finished bytes of the data and asks for the header to put in front. Your code computes a signature over those bytes, with whatever algorithm you chose, and returns it.</p>
+<p>That this works at all rests on something from <a href="graphs.html">chapter 4</a>: every pointer in Dagr is a distance, never an address. Nothing inside the data knows where the data begins, so bytes can be put in front of it without changing one byte of it. A header can be added, replaced or taken away, and the signed bytes stay what they were.</p>
+
+<h2>Check first, read afterwards</h2>
+<p>The other half is reading. A token arrives from a stranger. Its contents are not to be believed, and ideally not even looked at, until the signature has been checked. Dagr's reader takes a function of yours that is given the header and the bytes of the data, and decides. Only if it agrees is the data read at all.</p>
+<p>Here is a verifier doing that. It holds one key, named <code>k1</code>, and accepts one algorithm. Try to get a changed token past it: use the buttons, or click any byte to change it.</p>
+
+<div class="play" id="verify">
+  <div class="bar">
+    <button type="button" data-case="honest">an honest token</button>
+    <button type="button" data-case="claims">change the claims</button>
+    <button type="button" data-case="signature">change the signature</button>
+    <button type="button" data-case="none">say the algorithm is "none"</button>
+    <button type="button" data-case="key">sign with another key</button>
+    <button type="button" data-case="late">arrive an hour late</button>
+  </div>
+  <div class="stage">
+    <div class="hex" role="group" aria-label="the bytes of the token as it arrives"></div>
+    <ol class="steps"></ol>
+  </div>
+  <div class="legend"><span><i class="k-shape"></i>header, tags</span><span><i class="k-text"></i>text</span><span><i class="k-number"></i>numbers</span><span><i class="k-size"></i>lengths</span><span><i class="k-pointer"></i>signature</span><span>dashed: changed on the way</span><span>faded: never read</span></div>
+  <div class="say" aria-live="polite"></div>
+</div>
+
+<ul>
+  <li><strong>A changed claim is caught before it is read.</strong> The signature is computed over the bytes as they arrived. Change one bit of the claims and it no longer matches, and the faded bytes show that the verifier never went on to decode them.</li>
+  <li><strong>The header is not believed either.</strong> The signature covers the claims, not the header. So the verifier does not ask the header what to do: it accepts the algorithm it was built for and the key it holds, and refuses anything else. Early JWT libraries famously did ask, and accepted tokens whose header said the algorithm was <code>none</code>.</li>
+  <li><strong>A genuine token can still be refused.</strong> Expiry is a claim, so it can only be judged after the claims are trusted and read. That is the one refusal that happens after the gate.</li>
+</ul>
+
+<h2>The same bytes every time</h2>
+<p><a href="values.html">Chapter 8</a> ended with a warning: the same value can be encoded in several ways, and a signature is over bytes, not over values. There are two ways out of that, and tokens use the simple one. A verifier never encodes anything. It checks the bytes it received, and reads the claims from those same bytes. A JWT does this by carrying the exact text that was signed. A Dagr token does it by signing the bytes of the data as they are, and reading them in place.</p>
+<p>The harder way out is to demand that every writer produce identical bytes for the same value. Dagr's writers are held to that, by tests that compare the output of all of them byte for byte, and it matters as soon as two parties each compute a hash or a signature of what should be the same data.</p>
+
+<h2>Next to the alternatives</h2>
+<ul>
+  <li><strong>Against a JWT</strong>, the Dagr token is clearly smaller, less than half as bytes and about three fifths when both are sent as text, and a verifier has no JSON and no base64 to work through.</li>
+  <li><strong>Against a CBOR token</strong>, which is a real standard too (CWT, signed with COSE), the size advantage mostly disappears. CBOR tokens already use small numbers as names and need no base64. What is left is the reading: the Dagr claims are used where they lie.</li>
+  <li><strong>What both of those have</strong> and a Dagr token does not is a standard, libraries in every language written by people who think about attacks for a living, and tools that will show you the inside of any token. A Dagr token means something only to programs that share its schema. Inside one system, between your own services, that can be a fine trade. For logging in to other people's services, it is not on offer.</li>
+</ul>
+<p>A fuller version of this token, with free-form claims using the union from chapter 8, exists as a project of its own. It builds the token in ten languages, checks that all ten produce the same bytes and can verify each other's, and measures it against JWT and CBOR tokens: <a href="https://codeberg.org/mzaks/dagr-signed-token">dagr-signed-token</a>.</p>
+
+<h2>Headers are not only for signatures</h2>
+<p>A header is a place for anything that should be known <em>about</em> the data before the data is read:</p>
+<ul>
+  <li><strong>What it is.</strong> A fingerprint of the schema or a version number, so that a program can pick the right reader, or refuse politely.</li>
+  <li><strong>Where it should go.</strong> A router can read a small header and pass the rest on without understanding it.</li>
+  <li><strong>Who made it, and when.</strong></li>
+</ul>
+<p>Because the header is a packed node, it can grow new fields later, and a tool that knows nothing about your schema can still see from the first byte that a header is there, and step over it by its length.</p>
+
+<div class="note">
+  <p><strong>What these panels are.</strong></p>
+  <ul>
+    <li><strong>Everything is computed in your browser</strong>, the signatures included: they are real HMAC-SHA256. The JWT is checked against Python's own cryptography and JSON, and the Dagr token, header and all, against Dagr's reference writer: identical.</li>
+    <li><strong>The verifier is checked too.</strong> For a range of tokens, every single byte was changed in turn and every possible cut-off tried. It refused all of them.</li>
+    <li><strong>The key in the page is not a secret</strong>, and a secret typed into a web page should not be one you use anywhere.</li>
+    <li><strong>The times are fixed</strong>: the token is issued at a set moment and expires an hour later.</li>
+  </ul>
+</div>
+
+<h2>Try it</h2>
+<ol>
+  <li>In the first panel, change one letter of the secret key. Which bytes of the Dagr token change, and which do not?</li>
+  <li>Add a scope. By how many characters does the JWT grow, and by how many bytes the Dagr token? Where does the difference come from?</li>
+  <li>In the second panel, click a byte of the key's name in the header. The signature is still correct. Why is the token refused anyway, and should it be?</li>
+  <li>Click a byte, then click the same byte again. What does the verifier say now?</li>
+  <li>Find the earliest byte you can change so that the verifier refuses without computing a signature at all.</li>
+</ol>
+
+<h2>What comes next</h2>
+<p>A token is one small message. Chapter 10, not written yet, is about the opposite: data that never ends, such as a log or a stream of events, where records are added at the end forever and a reader may start anywhere. Dagr's name for that is a DataSink.</p>
+
+<nav class="chapters" data-here="token.html" aria-label="Chapters"></nav>
+</main>
+
+<script src="guide.js"></script>
+<script src="token.js"></script>
+<script>
+function hexOf(byte) { return (byte < 16 ? "0" : "") + byte.toString(16); }
+var ISSUED = 1760000000, KEY_ID = "k1";
+
+// One token as a JWT and as a Dagr graph with a header.
+(function () {
+  var root = document.getElementById("token"), say = root.querySelector(".say"), hex = root.querySelector(".hex");
+  function value(name) { return root.querySelector("[name=" + name + "]").value; }
+  function escape(text) { return text.replace(/&/g, "&amp;").replace(/</g, "&lt;"); }
+  function show() {
+    var claims = { subject: value("subject"), issuer: value("issuer"), issuedAt: ISSUED, expiresAt: ISSUED + 3600,
+                   scopes: value("scopes").split(/\s+/).filter(Boolean) };
+    var jwt = Token.jwt(claims, value("key"), KEY_ID), out = Token.dagr(claims, value("key"), KEY_ID);
+    var asText = Math.ceil(out.bytes.length * 4 / 3);
+    root.querySelector("[data-cap=jwt]").textContent = "JSON Web Token: " + jwt.text.length + " characters";
+    root.querySelector(".jwt").innerHTML = '<span class="k-shape">' + jwt.parts[0] + '</span>.<span class="k-text">' + jwt.parts[1] +
+      '</span>.<span class="k-pointer">' + jwt.parts[2] + "</span>";
+    root.querySelector(".decoded").innerHTML = "which is base64 for <code>" + escape(jwt.header) + "</code> and <code>" + escape(jwt.payload) + "</code> and 32 bytes of signature";
+    root.querySelector("[data-cap=dagr]").textContent = "Dagr token: " + out.bytes.length + " bytes (" + asText + " characters if sent as base64 text)";
+    hex.textContent = "";
+    out.bytes.forEach(function (byte, at) {
+      var r = out.regions.filter(function (x) { return at >= x.start && at < x.stop; })[0];
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "k-" + r.kind; b.textContent = hexOf(byte);
+      b.setAttribute("aria-label", "byte " + at + ", " + hexOf(byte) + ", " + r.text);
+      ["mouseenter", "focus", "click"].forEach(function (e) {
+        b.addEventListener(e, function () {
+          Array.prototype.forEach.call(hex.children, function (o, i) { o.classList.toggle("on", i >= r.start && i < r.stop); });
+          say.textContent = "byte " + at + " = " + hexOf(byte) + ": " + r.text + ".";
+        });
+      });
+      hex.appendChild(b);
+    });
+    say.textContent = "JWT " + jwt.text.length + " characters. Dagr " + out.bytes.length + " bytes, or " + asText +
+      " characters as text: " + Math.round(100 * asText / jwt.text.length) + "% of the JWT. Point at a byte.";
+  }
+  root.addEventListener("input", show); show();
+})();
+
+// A verifier, and ways to try to fool it.
+(function () {
+  var root = document.getElementById("verify"), say = root.querySelector(".say"), hex = root.querySelector(".hex"), steps = root.querySelector(".steps");
+  var claims = { subject: "user-42", issuer: "dagr.one", issuedAt: ISSUED, expiresAt: ISSUED + 3600, scopes: ["read", "write"] };
+  var KEY = "correct horse", which = "honest", flips = {};
+  var CASES = {
+    honest: "The token arrives as it was sent.",
+    claims: "Someone changed \"user-42\" to \"user-43\" on the way.",
+    signature: "Someone changed one byte of the signature.",
+    none: "Someone wrote \"none\" as the algorithm, hoping the verifier will then skip the check.",
+    key: "Someone without our key signed the same claims with a key of their own.",
+    late: "The token is untouched, and arrives an hour and a minute after it was issued."
+  };
+  function show() {
+    var out = Token.dagr(claims, which == "key" ? "a guess" : KEY, KEY_ID, which == "none" ? "none" : "HS256");
+    var sent = out.bytes.slice(), changed = {};
+    function region(test) { return out.regions.filter(test)[0]; }
+    if (which == "claims") changed[region(function (r) { return r.text == "the text of subject"; }).stop - 1] = 1;
+    if (which == "signature") changed[region(function (r) { return r.part == "signature"; }).start] = 1;
+    Object.keys(flips).forEach(function (at) { if (at < sent.length) changed[at] = (changed[at] || 0) ^ 1; });
+    Object.keys(changed).forEach(function (at) { if (changed[at]) sent[at] ^= 1; });
+    var result = Token.verify(sent, KEY, ISSUED + (which == "late" ? 3660 : 60), KEY_ID);
+    var bodyStart = region(function (r) { return r.part == "body"; }).start, readClaims = result.steps.length >= 5;
+    hex.textContent = "";
+    sent.forEach(function (byte, at) {
+      var r = out.regions.filter(function (x) { return at >= x.start && at < x.stop; })[0];
+      var b = document.createElement("button");
+      b.type = "button"; b.textContent = hexOf(byte);
+      b.className = "k-" + r.kind + (changed[at] ? " to" : "") + (at >= bodyStart && !readClaims ? " dim" : "");
+      b.setAttribute("aria-label", "byte " + at + ", " + hexOf(byte) + (changed[at] ? ", changed on the way" : "") + ". Click to change it.");
+      b.addEventListener("click", function () { if (flips[at]) delete flips[at]; else flips[at] = true; show(); });
+      hex.appendChild(b);
+    });
+    steps.innerHTML = result.steps.map(function (s) {
+      return '<li class="' + (s.ok ? "ok" : "no") + '">' + s.text.replace(/&/g, "&amp;").replace(/</g, "&lt;") + "</li>";
+    }).join("");
+    var extra = Object.keys(flips).length;
+    say.textContent = CASES[which] + (extra ? " You changed " + plural(extra, "byte") + " as well." : "") + " The verifier " +
+      (result.ok ? "accepts it." : "refuses it" + (readClaims ? ", after reading the claims." : " without reading the claims."));
+    root.querySelectorAll("[data-case]").forEach(function (b) { b.setAttribute("aria-pressed", b.dataset["case"] == which); });
+  }
+  root.querySelectorAll("[data-case]").forEach(function (b) {
+    b.addEventListener("click", function () { which = b.dataset["case"]; flips = {}; show(); });
+  });
+  show();
+})();
+</script>
+</body>
+</html>

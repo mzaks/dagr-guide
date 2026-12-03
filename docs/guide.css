@@ -217,3 +217,14 @@ svg.graph circle.out { fill: none; stroke-dasharray: 4 4; }
 .play textarea { font: inherit; font-family: "IBM Plex Mono", ui-monospace, Menlo, monospace; font-size: 0.82rem; line-height: 1.5;
                  width: 100%; box-sizing: border-box; resize: vertical; padding: 8px 10px; border-radius: 6px;
                  border: 1.5px solid var(--text); background: var(--bg); color: var(--text); }
+
+/* Chapter 9: a token as text, and a verifier's steps. */
+.play .jwt { margin: 0 0 6px; font: 0.8rem/1.9 "IBM Plex Mono", ui-monospace, Menlo, monospace; overflow-wrap: anywhere; }
+.play .jwt span { padding: 3px 2px; border-radius: 3px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.play .decoded { margin: 0 0 18px; font-size: 0.78rem; line-height: 1.6; overflow-wrap: anywhere; }
+.play .steps { margin: 14px 0 0; padding: 0; list-style: none; font-size: 0.84rem; line-height: 1.5; }
+.play .steps li { margin: 0 0 6px; padding: 6px 10px 6px 34px; position: relative; border-radius: 6px; border: 1.5px solid var(--line); }
+.play .steps li::before { position: absolute; left: 10px; font-weight: 700; }
+.play .steps li.ok::before { content: "\2713"; }
+.play .steps li.no::before { content: "\2717"; }
+.play .steps li.no { border-color: var(--text); font-weight: 600; }

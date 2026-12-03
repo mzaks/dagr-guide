@@ -12,7 +12,7 @@ var CHAPTERS = [
   ["Packed, next to Protocol Buffers", "packed.html"],
   ["Regular, next to FlatBuffers and Cap'n Proto", "tables.html"],
   ["Data without a fixed shape, next to CBOR", "values.html"],
-  ["Headers, and a token", null],
+  ["Headers, and a token you can trust", "token.html"],
   ["DataSink: data that keeps arriving", null],
   ["Alignment: SIMD and the GPU", null],
   ["SharedBuffer: memory two programs share", null]
