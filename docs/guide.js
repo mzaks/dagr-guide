@@ -4,7 +4,7 @@
 
 // The chapters, in order. A chapter without a file is planned, not written.
 var CHAPTERS = [
-  ["Why bytes", null],
+  ["Why bytes", "why.html"],
   ["Numbers and text", "numbers.html"],
   ["Records: names, labels, tables", "records.html"],
   ["Graphs, not trees", "graphs.html"],
@@ -15,14 +15,14 @@ var CHAPTERS = [
   ["Headers, and a token you can trust", "token.html"],
   ["DataSink: data that keeps arriving", "sink.html"],
   ["Alignment: where exactly the bytes sit", "align.html"],
-  ["SharedBuffer: memory two programs share", null]
+  ["SharedBuffer: memory two programs share", "shared.html"]
 ];
 (function () {
   var nav = document.querySelector("nav.chapters");
   if (!nav) return;
   var here = nav.dataset.here, written = CHAPTERS.filter(function (c) { return c[1]; }).length;
-  var html = "<p>The guide. " + written + " of " + CHAPTERS.length +
-             " chapters are written; the others are planned.</p><ol>";
+  var html = "<p>The guide" + (written == CHAPTERS.length ? "." : ". " + written + " of " + CHAPTERS.length +
+             " chapters are written; the others are planned.") + "</p><ol>";
   CHAPTERS.forEach(function (c, i) {
     var n = "<span>" + (i + 1) + "</span>";
     html += c[1] == here && here ? '<li class="here">' + n + c[0] + "</li>"

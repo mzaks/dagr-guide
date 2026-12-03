@@ -32,6 +32,11 @@ the `docs` folder of `main`). No build step for the pages themselves.
 - `align.html` writes a regular node whose list of floats is asked onto a boundary
   (`docs/align.js`, schema in `tools/sensor_schema.py`). `python3 tools/check_align.py` compares
   it with the reference writer for every boundary, with and without bytes in front.
+- `shared.html` changes a SharedBuffer region in place (`docs/shared.js`). Field positions come
+  from Dagr's own layout via `python3 tools/build_shared.py` (schema `tools/status_schema.py`);
+  `python3 tools/check_shared.py` reads the page's bytes back with Dagr's reference reader. Its
+  second panel is a hand-stepped simulation of a seqlock, not generated code.
+- `why.html` (chapter 1) has two illustrative panels and no gate: they show ideas, not a format.
 - From `flavours.html` on, the bytes on a page are written by Dagr's reference writer and
   explained by `dagr explain`. `tools/build_flavours.py` produces `docs/data/flavours.js`
   from `tools/team_schema.py`; the result is committed, so readers and Pages need neither

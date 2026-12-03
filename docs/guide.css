@@ -242,3 +242,10 @@ svg.graph circle.out { fill: none; stroke-dasharray: 4 4; }
 .mem button.on { border-color: var(--text); font-weight: 700; }
 .mem button.to { outline: 2px dashed var(--text); outline-offset: 0; }
 .play input[type=range] { vertical-align: middle; width: 9em; max-width: 100%; }
+
+/* Chapter 12: a region's words, and the step each program is at. */
+.play .words { margin: 0 0 14px; font: 0.9rem/1.6 "IBM Plex Mono", ui-monospace, Menlo, monospace; }
+.play .steps li.now { border-color: var(--text); background: var(--k-shape); }
+.play .steps li.now::before { content: "\25B6"; font-size: 0.7em; top: 9px; }
+.play .split .steps { margin-top: 0; }
+.play .split + h3.cap { margin-top: 16px; }

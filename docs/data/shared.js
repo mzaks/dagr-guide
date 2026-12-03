@@ -1,0 +1,2 @@
+// Written by tools/build_shared.py from Dagr's own layout. Do not edit.
+window.DAGR_SHARED = {"size":32,"fields":[{"name":"temperature","kind":"f32","offset":8,"size":4},{"name":"rounds","kind":"u64","offset":0,"size":8},{"name":"level","kind":"u8","offset":12,"size":1},{"name":"running","kind":"bool","byte":26,"bit":1},{"name":"name","kind":"text","offset":13,"size":13,"present":{"byte":26,"bit":0}}],"counter":28,"dataEnd":27};

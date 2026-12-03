@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SharedBuffer: memory two programs share</title>
+<meta name="description" content="Every format so far is written once and read afterwards. A Dagr SharedBuffer is the opposite: a fixed piece of memory in which every field has its place, changed where it lies while another program is reading it. What that gives up, and how a reader avoids seeing half an update. The twelfth chapter of a guide to Dagr.">
+<link rel="icon" href="logo.png" type="image/png">
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<header class="top">
+  <div class="in">
+    <div class="crumbs"><a href="./"><img src="logo.png" alt="Dagr"></a><span>A guide to binary formats, and to Dagr</span><span class="draft">draft</span></div>
+    <p class="badge"><b>12</b> Chapter twelve</p>
+    <h1>SharedBuffer: memory two programs <em>share</em></h1>
+    <p class="lead">Everything so far was written once and read afterwards. This last chapter is about bytes that are never finished in another way: a piece of memory that one program keeps changing while another keeps reading it. There is nothing to send and nothing to decode. The bytes are the data.</p>
+  </div>
+</header>
+<main>
+
+<h2>Why none of the earlier layouts will do</h2>
+<p>Dagr's graphs are compact because values take only the room they need. That is exactly what makes them impossible to change in place. If a counter goes from 100 to 100,000 its LEB128 form grows by two bytes, and everything after it would have to move, and every pointer across it would be wrong.</p>
+<p>Changing a value where it lies takes the opposite design: <strong>every field at a fixed place, with a fixed size</strong>, known before the program runs. Dagr's third container, the SharedBuffer, is that.</p>
+
+<pre class="code" data-lang="python">Status = SharedBuffer("Status", root_type="Machine", node_types=[
+    Node("Machine", frozen=True, fields=[
+        "temperature" >> t.f32 >> required,
+        "rounds"      >> t.u64 >> required,
+        "level"       >> t.u8 >> required,
+        "running"     >> t.bool >> required,
+        "name"        >> t.utf8 >> cap(12),
+    ]),
+])</pre>
+
+<p>That schema is 32 bytes, always. Change the values below and watch which bytes change.</p>
+
+<div class="play" id="region">
+  <div class="bar">
+    <label>temperature <input type="text" class="short" name="temperature" value="21.5" aria-label="temperature"></label>
+    <label>rounds <input type="text" class="short" name="rounds" value="100" inputmode="numeric" aria-label="rounds"></label>
+    <label>level <input type="text" class="short" name="level" value="3" inputmode="numeric" aria-label="level"></label>
+    <label><input type="checkbox" name="running" checked> running</label>
+    <label>name <input type="text" class="short" name="name" value="press 7" aria-label="name"></label>
+  </div>
+  <div class="stage"><div class="mem" role="group" aria-label="the 32 bytes of the region, 16 to a row"></div></div>
+  <div class="legend"><span><i class="k-number"></i>numbers</span><span><i class="k-text"></i>room for text</span><span><i class="k-size"></i>length in use</span><span><i class="k-shape"></i>single bits</span><span><i class="k-pointer"></i>a counter, used below</span><span><i class="k-frame"></i>padding</span><span>outlined: just written</span></div>
+  <div class="say" aria-live="polite"></div>
+</div>
+
+<ul>
+  <li><strong>A change touches only its own bytes.</strong> Go from 100 rounds to 100000. Eight bytes are rewritten and the other 24 are not looked at. In a packed graph the value would have grown and everything behind it moved.</li>
+  <li><strong>Dagr chose the order.</strong> The schema lists <code>temperature</code> first, and the region starts with <code>rounds</code>. The widest fields go first, so that each sits at a multiple of its own size, as <a href="align.html">chapter 11</a> described, with as little <span class="key k-frame">padding</span> as possible.</li>
+  <li><strong>Small things share a byte.</strong> <code>running</code> is one bit. So is the mark that says whether <code>name</code> is set.</li>
+  <li><strong>Text has a capacity.</strong> <code>cap(12)</code> reserves twelve bytes and a <span class="key k-size">length</span>. Type a longer name and it is cut. A short name leaves the rest of the room unused, and it is there all the same.</li>
+</ul>
+
+<h2>What is given up</h2>
+<p>A SharedBuffer keeps the schema language and little else of what the earlier chapters praised.</p>
+<ul>
+  <li><strong>It is not a graph.</strong> A node inside another is stored inside it, whole. The same node in two places is stored twice. A type that contains itself would have no fixed size, so it is refused.</li>
+  <li><strong>Nothing has a variable length.</strong> Every text and every list declares its capacity, and pays for it whether it is used or not.</li>
+  <li><strong>The bytes do not say what they are.</strong> There is no framing, no header, no mark of the schema. Byte 0 is the first field. Two programs generated from different versions of the schema will read each other's memory without complaint and get nonsense.</li>
+  <li><strong>The schema hardly changes.</strong> Adding a field moves or enlarges something, and both sides are looking at the same bytes at the same time, so there is no "old reader, new writer" to be gentle with. Dagr records the layout when you first build and refuses a change that would move a byte. If you expect to add fields, reserve room for them from the start, and put a version number in the region yourself.</li>
+</ul>
+<p>What this buys is that reading a field is one memory access at an address known in advance, and so is writing one.</p>
+
+<h2>Two programs at once</h2>
+<p>Now let a second program read the region while the first is changing it. Each single field is safe enough. The trouble starts with values that belong together.</p>
+<p>Below, a writer moves 10 from <code>a</code> to <code>b</code>, again and again. The two always add up to 100, before a transfer and after it. A reader takes a look at both. You decide who takes the next step.</p>
+
+<div class="play" id="race">
+  <div class="bar">
+    <span>protection:</span><span data-pick="mode"></span>
+  </div>
+  <div class="bar">
+    <button type="button" data-step="writer">writer: one step</button>
+    <button type="button" data-step="reader">reader: one step</button>
+    <button type="button" data-step="bad">interleave them badly for me</button>
+    <button type="button" data-step="reset">start again</button>
+  </div>
+  <div class="stage">
+    <p class="words" aria-live="polite"></p>
+    <div class="split">
+      <div><h3 class="cap">The writer</h3><ol class="steps" data-of="writer"></ol></div>
+      <div><h3 class="cap">The reader</h3><ol class="steps" data-of="reader"></ol></div>
+    </div>
+    <h3 class="cap">What the reader has reported</h3>
+    <ol class="steps" data-of="log"></ol>
+  </div>
+  <div class="say" aria-live="polite"></div>
+</div>
+
+<p>With no protection, press "interleave them badly for me". The reader reports an <code>a</code> from before a transfer and a <code>b</code> from after it: 110 in total, a state the writer never created. This is called a torn read. No single step did anything wrong.</p>
+
+<h3>A counter instead of a lock</h3>
+<p>The obvious cure is a lock: whoever comes second waits for the first. Then a slow or stopped reader can hold up the writer, which is the last thing you want from a program whose job is to keep up with a machine.</p>
+<p>Switch the protection to <em>seqlock</em> and try the same bad interleaving.</p>
+<ul>
+  <li><strong>The writer</strong> adds one to a <span class="key k-pointer">counter</span> before it starts and one more when it is done. So the counter is odd exactly while a write is in progress.</li>
+  <li><strong>The reader</strong> notes the counter, copies what it wants, and looks at the counter again. If the counter was odd, or has changed, the copy may be torn. The reader throws it away and tries again.</li>
+</ul>
+<p>The writer never waits for anyone. The reader never reports a state that did not exist. What the reader pays is that it may have to try more than once, and under a writer that never pauses it could be kept trying for a while.</p>
+<p>This scheme is safe here for a reason that goes back to the top of the chapter. A torn copy is just wrong numbers, to be thrown away. In a format with pointers a torn copy could contain half a pointer, and following it before the second look at the counter could crash. A SharedBuffer has no pointers.</p>
+
+<h2>Other ways to share</h2>
+<p>How a region is shared is declared once for the whole region, and it decides what the generated code lets you do. It is not a property of a field, because, as the panel shows, the problem is never one field.</p>
+<table>
+  <tr><th>declared as</th><th>what a reader gets</th><th>suited to</th></tr>
+  <tr><td><code>none</code></td><td>plain reads and writes</td><td>one owner, or your own locking</td></tr>
+  <tr><td><code>seqlock</code></td><td>whole, consistent copies; may retry</td><td>state that is read often and written by one</td></tr>
+  <tr><td><code>double_buffer</code></td><td>the newest whole state, never a retry</td><td>readers that may not be delayed</td></tr>
+  <tr><td><code>ring</code></td><td>records in order, each exactly once</td><td>a stream of events between two parties</td></tr>
+  <tr><td><code>atomic</code>, <code>seqlock_mw</code>, <code>mpsc_ring</code></td><td>the same ideas with several writers</td><td>many producers, one region</td></tr>
+</table>
+<p>With several programs there is one more thing to plan for: a writer can die in the middle of a write. The counter then stays odd, and a patient reader would wait forever. The variants for several writers record which process holds the region and notice when that process is gone.</p>
+
+<h2>Where this is used</h2>
+<ul>
+  <li><strong>Two processes on one machine</strong>, mapping the same memory. One measures, the other displays or collects, and neither sends the other anything.</li>
+  <li><strong>Two languages in one process.</strong> A Rust library and a Swift application can pass a pointer to a region across their boundary. Both have generated code for the same offsets, so nothing is converted.</li>
+  <li><strong>A file that is the state.</strong> Map a file into memory, change fields, and the operating system writes it to disk. After a restart the state is simply there.</li>
+  <li><strong>A browser's workers</strong>, sharing one buffer between threads.</li>
+  <li><strong>Small devices</strong> with no memory allocator, where a layout known at build time is a requirement.</li>
+</ul>
+<p>Programmers have always done this by hand, with a struct of their language placed over shared memory. It works until the second language or the second compiler arrives and lays the same struct out differently, and it leaves the protocol between reader and writer to be invented each time. What Dagr adds is one schema from which every language gets the same offsets, and the sharing protocol generated with them. Two small complete examples are in Dagr's repository: <a href="https://codeberg.org/mzaks/dagr/src/branch/main/examples/swift_ffi">Rust and Swift over one region</a>, and <a href="https://codeberg.org/mzaks/dagr/src/branch/main/examples/shared_buffer_c">a region in C</a>.</p>
+
+<div class="note">
+  <p><strong>What these panels are.</strong></p>
+  <ul>
+    <li><strong>The first uses Dagr's real layout.</strong> The position of every field was computed by Dagr and is only used by the page. The bytes the page writes are read back by Dagr's reference reader in the checks, and the values agree.</li>
+    <li><strong>The second is a simulation.</strong> A web page cannot show you two programs truly running at once, so you play the scheduler. The steps are those of the real scheme. The generated code also takes care of things the picture leaves out, such as the exact guarantees it asks of the processor for each read and write.</li>
+  </ul>
+</div>
+
+<h2>Try it</h2>
+<ol>
+  <li>In the first panel, tick and untick <code>running</code>. Which byte changes, and what else lives in it?</li>
+  <li>Type a name of twenty letters. What is stored? Which earlier chapter's format would have stored all twenty, and at what cost here?</li>
+  <li>In the second panel, with no protection, find an interleaving in which the reader reports 90.</li>
+  <li>With the seqlock, let the reader take its first step while the counter is odd. What does it do?</li>
+  <li>With the seqlock, can you make the reader report a total other than 100? What would you have to change about the writer to make that possible?</li>
+</ol>
+
+<h2>Where this leaves you</h2>
+<p>That is the whole of Dagr: one schema language and three containers.</p>
+<ul>
+  <li><strong>A graph</strong>, for a value that is built and then read, in four layouts you choose between for each type (chapters <a href="graphs.html">4</a> to <a href="tables.html">7</a>).</li>
+  <li><strong>A sink</strong>, for records that keep arriving (<a href="sink.html">chapter 10</a>).</li>
+  <li><strong>A shared buffer</strong>, for memory that is changed where it lies.</li>
+</ul>
+<p>None of them is the best at everything, and the chapters tried to say where each loses. The next step is to write a schema of your own: the <a href="https://codeberg.org/mzaks/dagr">repository</a> has the tool, the specification and examples in every language Dagr generates.</p>
+
+<nav class="chapters" data-here="shared.html" aria-label="Chapters"></nav>
+</main>
+
+<script src="guide.js"></script>
+<script src="data/shared.js"></script>
+<script src="shared.js"></script>
+<script>
+function hexOf(byte) { return (byte < 16 ? "0" : "") + byte.toString(16); }
+
+// A region whose fields are changed where they lie.
+(function () {
+  var root = document.getElementById("region"), mem = root.querySelector(".mem"), say = root.querySelector(".say");
+  var region = Shared.blank(), map = Shared.map(), last = [];
+  function value(name) {
+    var el = root.querySelector("[name=" + name + "]");
+    if (name == "running") return el.checked;
+    if (name == "name") return el.value;
+    if (name == "temperature") { var t = parseFloat(el.value); return isFinite(t) ? t : 0; }
+    var v = Enc.parse(el.value), most = name == "level" ? 255n : Enc.MAX64;
+    return v === null || v < 0n ? 0n : v > most ? most : v;
+  }
+  function draw() {
+    mem.textContent = "";
+    region.forEach(function (byte, at) {
+      var b = document.createElement("button"), m = map[at];
+      b.type = "button"; b.textContent = hexOf(byte); b.className = "k-" + m.kind + (last.indexOf(at) >= 0 ? " on" : "");
+      b.setAttribute("aria-label", "byte " + at + ", " + hexOf(byte) + ", " + m.text);
+      ["mouseenter", "focus", "click"].forEach(function (e) {
+        b.addEventListener(e, function () { say.textContent = "byte " + at + " = " + hexOf(byte) + ": " + m.text + "."; });
+      });
+      mem.appendChild(b);
+    });
+  }
+  function write(name) {
+    var v = value(name), before = region.slice();
+    last = Shared.set(region, name, name == "level" ? Number(v) : v);
+    var changed = last.filter(function (at) { return region[at] != before[at]; }).length;
+    draw();
+    say.textContent = "Wrote " + name + " = " + (name == "name" ? "\"" + Shared.get(region, name) + "\"" : String(Shared.get(region, name))) +
+      (last.length > 1 ? " into bytes " + last[0] + " to " + last[last.length - 1] : " into byte " + last[0]) + ". " + plural(changed, "byte") + " changed, and none outside them.";
+  }
+  ["rounds", "temperature", "level", "running", "name"].forEach(function (n) { Shared.set(region, n, n == "level" ? Number(value(n)) : value(n)); });
+  root.addEventListener("input", function (e) { if (e.target.name) write(e.target.name); });
+  draw();
+  say.textContent = "32 bytes. Change a value, or point at a byte.";
+})();
+
+// Two programs, one region: you choose who takes the next step.
+(function () {
+  var root = document.getElementById("race"), say = root.querySelector(".say");
+  var state = { mode: "none" }, s;
+  function WRITER_STEPS() {              // when a runs out, the writer moves 10 back the other way
+    var move = s.dir == 1 ? ["take 10 from a", "add 10 to b"] : ["add 10 to a", "take 10 from b"];
+    return state.mode == "seqlock" ? ["add 1 to the counter: now odd"].concat(move, ["add 1 to the counter: now even"]) : move;
+  }
+  var WRITER = { none: [0, 0], seqlock: [0, 0, 0, 0] };
+  var READER = { none: ["copy a", "copy b, and report both"],
+                 seqlock: ["note the counter", "copy a", "copy b", "look at the counter again"] };
+  function reset() { s = { a: 50, b: 50, counter: 0, w: 0, r: 0, dir: 1, got: {}, log: [], said: "Nobody has moved yet." }; }
+  function turn() { if (s.a < 10) s.dir = -1; if (s.b < 10) s.dir = 1; }
+  function writer() {
+    var lock = state.mode == "seqlock", step = lock ? s.w : s.w + 1;
+    if (step == 0) { s.counter++; s.said = "The writer made the counter odd: a write has begun."; }
+    else if (step == 1) { s.a -= 10 * s.dir; s.said = "The writer changed a. Until it changes b, the two do not add up to 100."; }
+    else if (step == 2) { s.b += 10 * s.dir; s.said = "The writer changed b. The transfer is complete."; if (!lock) turn(); }
+    else { s.counter++; s.said = "The writer made the counter even: the write is over."; turn(); }
+    s.w = (s.w + 1) % WRITER[state.mode].length;
+  }
+  function report(ok, text) { s.log.unshift({ ok: ok, text: text }); s.log = s.log.slice(0, 4); s.said = text; }
+  function reader() {
+    var lock = state.mode == "seqlock", step = lock ? s.r : s.r + 1;
+    if (step == 0) {
+      if (s.counter % 2) { report(true, "The counter is " + s.counter + ", odd: a write is in progress. The reader does not even start, and will look again."); return; }
+      s.got = { counter: s.counter }; s.said = "The reader noted the counter: " + s.counter + ".";
+    } else if (step == 1) { s.got.a = s.a; s.said = "The reader copied a = " + s.a + "."; }
+    else if (step == 2) { s.got.b = s.b; s.said = "The reader copied b = " + s.b + "."; }
+    if (step == 3 || !lock && step == 2) {
+      var sum = s.got.a + s.got.b, shown = "a = " + s.got.a + ", b = " + s.got.b + ", total " + sum;
+      if (lock && s.counter != s.got.counter) report(true, "The counter was " + s.got.counter + " and is now " + s.counter + ". The copy (" + shown + ") is thrown away, and the reader starts again.");
+      else report(sum == 100, sum == 100 ? "Reported: " + shown + "." : "Reported: " + shown + ". That state never existed.");
+      if (!lock) { s.r = 0; return; }
+    }
+    s.r = (s.r + 1) % READER[state.mode].length;
+  }
+  function show() {
+    root.querySelector(".words").innerHTML = "in the region: <b>a = " + s.a + "</b> &nbsp; <b>b = " + s.b + "</b>" +
+      (state.mode == "seqlock" ? " &nbsp; <b>counter = " + s.counter + "</b>" : "");
+    [["writer", WRITER_STEPS(), s.w], ["reader", READER[state.mode], s.r]].forEach(function (x) {
+      root.querySelector("[data-of=" + x[0] + "]").innerHTML = x[1].map(function (t, i) {
+        return '<li class="' + (i == x[2] ? "now" : "") + '">' + t + (x[0] == "reader" && i < x[2] && i < 3 && s.got[["counter", "a", "b"][state.mode == "seqlock" ? i : i + 1]] !== undefined
+          ? " <b>→ " + s.got[["counter", "a", "b"][state.mode == "seqlock" ? i : i + 1]] + "</b>" : "") + "</li>";
+      }).join("");
+    });
+    root.querySelector("[data-of=log]").innerHTML = s.log.length ? s.log.map(function (l) {
+      return '<li class="' + (l.ok ? "ok" : "no") + '">' + l.text + "</li>";
+    }).join("") : "<li>nothing yet</li>";
+    say.textContent = s.said;
+  }
+  var DO = { writer: writer, reader: reader, reset: reset,
+             bad: function () {
+               reset();
+               var plan = state.mode == "seqlock" ? "rrwwwwrr" : "rwwr";
+               plan.split("").forEach(function (c) { (c == "r" ? reader : writer)(); });
+             } };
+  root.querySelectorAll("[data-step]").forEach(function (b) { b.addEventListener("click", function () { DO[b.dataset.step](); show(); }); });
+  var into = root.querySelector("[data-pick=mode]");
+  [["none", "none"], ["seqlock", "seqlock"]].forEach(function (item) {
+    var b = document.createElement("button");
+    b.type = "button"; b.textContent = item[1]; b.style.margin = "0 6px 4px 0"; b.setAttribute("aria-pressed", item[0] == state.mode);
+    b.addEventListener("click", function () {
+      state.mode = item[0]; into.querySelectorAll("button").forEach(function (o) { o.setAttribute("aria-pressed", o == b); });
+      reset(); show();
+    });
+    into.appendChild(b);
+  });
+  reset(); show();
+})();
+</script>
+</body>
+</html>

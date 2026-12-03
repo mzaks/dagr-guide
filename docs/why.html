@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Why bytes</title>
+<meta name="description" content="A program's data lives in memory as objects that point at each other. To store it or send it, it has to become one row of bytes. What a format is, what text formats are good at, where binary ones pay, and the four questions every format has to answer. The first chapter of a guide to Dagr.">
+<link rel="icon" href="logo.png" type="image/png">
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<header class="top">
+  <div class="in">
+    <div class="crumbs"><a href="./"><img src="logo.png" alt="Dagr"></a><span>A guide to binary formats, and to Dagr</span><span class="draft">draft</span></div>
+    <p class="badge"><b>1</b> Chapter one</p>
+    <h1>Why <em>bytes</em></h1>
+    <p class="lead">Inside a running program, data is a web of objects: a list here, a record there, one pointing at another. None of that can be saved to a file or sent to another machine as it is. First it has to become one flat row of bytes. The rules for doing that, and for getting the data back, are a format.</p>
+  </div>
+</header>
+<main>
+
+<h2>A row of bytes</h2>
+<p>A byte is a number from 0 to 255. A file is a row of them. So is a message on a network, and so is a block of memory. Whatever you store or send ends up as such a row, and somebody has to decide which bytes mean what.</p>
+<p>The most familiar decision is to write everything as text, the way a person would type it. JSON does that. The other is to write values the way the machine already holds them. That is what "binary format" means, and it is no more mysterious than that.</p>
+<p>Type a whole number and see it both ways.</p>
+
+<div class="play" id="number">
+  <div class="bar">
+    <label>a whole number <input type="text" name="n" value="1815" inputmode="numeric" aria-label="a whole number"></label>
+  </div>
+  <div class="stage">
+    <h3 class="cap" data-cap="text"></h3>
+    <div class="hex" data-of="text" role="group" aria-label="the number as text"></div>
+    <h3 class="cap" data-cap="binary"></h3>
+    <div class="hex" data-of="binary" role="group" aria-label="the number in binary"></div>
+  </div>
+  <div class="legend"><span><i class="k-text"></i>a character</span><span><i class="k-number"></i>a byte of the number itself</span></div>
+  <div class="say" aria-live="polite"></div>
+</div>
+
+<ul>
+  <li><strong>As text, a number is its digits.</strong> Each digit is a character, and each character is a byte: <code>1</code> is byte 49, <code>8</code> is byte 56. A reader has to turn them back into a number, digit by digit, multiplying by ten as it goes.</li>
+  <li><strong>In binary, the bytes are the number.</strong> A byte holds 256 different values where a digit holds ten, so fewer are needed, and a processor can use them as they are.</li>
+  <li><strong>The difference grows with the number.</strong> Try <code>4000000000</code>: ten characters, four bytes.</li>
+</ul>
+<p>That is the whole advantage in miniature: smaller, and less work to read. The rest of this guide is about what it takes to keep that advantage for data more interesting than one number.</p>
+
+<h2>What text is good at</h2>
+<p>A guide to binary formats should say this early: text formats are good, and for most data they are the right choice.</p>
+<ul>
+  <li><strong>You can read them.</strong> Open the file and there is your data. No tool, no schema, no guide.</li>
+  <li><strong>Everything understands them.</strong> Every language reads JSON. Every editor opens it, every search tool searches it.</li>
+  <li><strong>They are forgiving to change.</strong> Add a field and old programs mostly carry on.</li>
+</ul>
+<p>Binary formats pay when one of these starts to hurt:</p>
+<ul>
+  <li><strong>Size</strong>, when there is a great deal of data, or a slow or costly connection.</li>
+  <li><strong>Time</strong>, when turning text into values and back is a visible share of the work.</li>
+  <li><strong>Reading a little of a lot</strong>, when you want three fields out of a large file and do not want to parse the rest to find them.</li>
+  <li><strong>Exactness</strong>, for raw bytes such as an image or a key, and for numbers that do not survive a trip through decimal digits unchanged.</li>
+</ul>
+<p>If none of these hurts, use JSON and close this guide with a clear conscience.</p>
+
+<h2>The first hard question: where does it end?</h2>
+<p>One number was easy. Put two things in a row and a question appears that will come back in every chapter: where does the first one stop?</p>
+<p>There are three answers, and every format uses some mix of them. Here are a few names stored each way. Change them, and ask for one of them.</p>
+
+<div class="play" id="ends">
+  <div class="bar">
+    <label>names <input type="text" name="names" value="Ada, Grace, Alan" aria-label="names, separated by commas"></label>
+  </div>
+  <div class="sizes list" role="group" aria-label="how to mark where a name ends"></div>
+  <div class="bar">
+    <span>a reader wants:</span><span class="wants"></span>
+  </div>
+  <div class="stage"><div class="hex" role="group" aria-label="the names as bytes"></div></div>
+  <div class="legend"><span><i class="k-text"></i>text</span><span><i class="k-shape"></i>a mark between</span><span><i class="k-size"></i>a length</span><span><i class="k-frame"></i>unused room</span><span>faded: not looked at</span></div>
+  <div class="say" aria-live="polite"></div>
+</div>
+
+<ul>
+  <li><strong>A mark between.</strong> Text formats do this: a comma, a quote, a line end. It costs one byte each, and the reader must look at every byte to find the marks. It also raises a new problem: what if the data contains the mark?</li>
+  <li><strong>A length in front.</strong> The reader knows how far to go and can step over what it does not want. Most binary formats do this for anything whose size varies.</li>
+  <li><strong>The same size for all.</strong> No marks and no lengths: the third name is simply at three times the size. Nothing is faster to find. It wastes room on short values and cannot hold a long one.</li>
+</ul>
+<p>Small, flexible, quick to find: you get to favour two. Most of what distinguishes one binary format from another is where it makes this trade, and for which parts of the data.</p>
+
+<h2>Four questions</h2>
+<p>Every format, text or binary, has to answer four questions. The guide takes them in order.</p>
+<ol>
+  <li><strong>How is one value written?</strong> A number, a piece of text. <a href="numbers.html">Chapter 2</a>.</li>
+  <li><strong>Where does a value end?</strong> You have just seen the three answers.</li>
+  <li><strong>Which value is this?</strong> A record has fields, and the reader must tell the name from the age. <a href="records.html">Chapter 3</a>.</li>
+  <li><strong>How does one thing refer to another?</strong> Real data is not a list of records. Things contain and point at other things. <a href="graphs.html">Chapter 4</a>.</li>
+</ol>
+<p>After that the guide turns to Dagr itself: the four layouts it offers for a record and why there are four (chapters <a href="flavours.html">5</a> to <a href="tables.html">7</a>), data with no fixed shape (<a href="values.html">8</a>), data that must be trusted (<a href="token.html">9</a>), data that never ends (<a href="sink.html">10</a>), data for processors that are particular about addresses (<a href="align.html">11</a>), and memory that two programs share (<a href="shared.html">12</a>).</p>
+<p>Along the way Dagr is set next to the formats you may already know: JSON, CBOR, Protocol Buffers, FlatBuffers, Cap'n Proto. The aim is to show what each one chose, and where each is the better choice.</p>
+
+<div class="note">
+  <p><strong>How the guide works.</strong></p>
+  <ul>
+    <li><strong>Every chapter has panels like the two above.</strong> They compute real bytes in your browser. From chapter 3 on, those bytes are checked against the formats' own tools, so what you see is what the real thing would write.</li>
+    <li><strong>The second panel here is a picture of three ideas</strong>, not of any particular format.</li>
+    <li><strong>Colours mean the same thing everywhere</strong>: your own values in green and violet, and what a format adds around them in the other colours.</li>
+  </ul>
+</div>
+
+<h2>Try it</h2>
+<ol>
+  <li>What is the largest number that takes one byte in binary? How many characters does it take as text?</li>
+  <li>Type <code>4294967295</code>, then add one. The binary form jumps from four bytes to eight. Why not five? (Chapter 2 is about not having to jump.)</li>
+  <li>In the second panel, type the single name <code>Lovelace, Ada</code>. The panel itself is fooled. Which of the three forms could hold that name without trouble?</li>
+  <li>Ask for the last name in each form and compare how many bytes the reader looks at.</li>
+  <li>Add a very long name. Which form refuses to hold it, and what did that form give you in exchange?</li>
+</ol>
+
+<h2>What comes next</h2>
+<p><a href="numbers.html">Chapter 2</a> takes the first question seriously: the ways to write a whole number so that small ones are short, and how text becomes bytes.</p>
+
+<nav class="chapters" data-here="why.html" aria-label="Chapters"></nav>
+</main>
+
+<script src="guide.js"></script>
+<script>
+function hexOf(byte) { return (byte < 16 ? "0" : "") + byte.toString(16); }
+function utf8(text) { return Array.from(new TextEncoder().encode(text)); }
+function cells(into, items, say, seen) {
+  into.textContent = "";
+  items.forEach(function (it, at) {
+    var b = document.createElement("button");
+    b.type = "button"; b.textContent = hexOf(it.byte); b.className = "k-" + it.kind + (seen && !seen[at] ? " dim" : "");
+    b.setAttribute("aria-label", "byte " + at + ", " + hexOf(it.byte) + ", " + it.text);
+    ["mouseenter", "focus", "click"].forEach(function (e) {
+      b.addEventListener(e, function () { say.textContent = "byte " + at + " = " + hexOf(it.byte) + " (" + it.byte + "): " + it.text + "."; });
+    });
+    into.appendChild(b);
+  });
+}
+
+// One number, as text and in binary.
+(function () {
+  var root = document.getElementById("number"), say = root.querySelector(".say"), input = root.querySelector("[name=n]");
+  function show() {
+    var v = Enc.parse(input.value);
+    if (v === null || v < 0n || v > Enc.MAX64) { say.textContent = "Type a whole number from 0 to " + Enc.MAX64 + "."; return; }
+    var digits = String(v), width = 1;
+    while (width < 8 && v >= 1n << BigInt(8 * width)) width *= 2;
+    var text = digits.split("").map(function (d) { return { byte: d.charCodeAt(0), kind: "text", text: "the character \"" + d + "\"" }; });
+    var binary = Enc.fixed(v, width).map(function (b, i) { return { byte: b, kind: "number", text: "byte " + i + " of the number, the lowest first" }; });
+    root.querySelector("[data-cap=text]").textContent = "As text: " + plural(text.length, "byte");
+    root.querySelector("[data-cap=binary]").textContent = "In binary: " + plural(width, "byte");
+    cells(root.querySelector("[data-of=text]"), text, say);
+    cells(root.querySelector("[data-of=binary]"), binary, say);
+    say.textContent = digits + " is " + plural(text.length, "character") + " as text and fits in " + plural(width, "byte") + " in binary" +
+      (width > text.length ? ": here text is the shorter one." : width == text.length ? ": the same." : ".") + " Point at a byte.";
+  }
+  input.addEventListener("input", show); show();
+})();
+
+// Three ways to say where a value ends.
+(function () {
+  var root = document.getElementById("ends"), say = root.querySelector(".say"), hex = root.querySelector(".hex");
+  var list = root.querySelector(".sizes"), wants = root.querySelector(".wants"), form = "length", want = -1, SLOT = 8;
+  var FORMS = [["mark", "a mark between"], ["length", "a length in front"], ["fixed", "the same size for all: " + SLOT + " bytes"]];
+  function build(names, which) {
+    var items = [];
+    names.forEach(function (name, n) {
+      var bytes = utf8(name);
+      if (which == "length") items.push({ byte: bytes.length, kind: "size", text: plural(bytes.length, "byte") + " of text follow", name: n, role: "len" });
+      if (which == "fixed") bytes = bytes.slice(0, SLOT);
+      bytes.forEach(function (b) { items.push({ byte: b, kind: "text", text: "part of name " + (n + 1), name: n, role: "text" }); });
+      if (which == "mark" && n < names.length - 1) items.push({ byte: 44, kind: "shape", text: "a comma: the name before it ends here", name: n, role: "mark" });
+      if (which == "fixed") for (var i = bytes.length; i < SLOT; i++) items.push({ byte: 0, kind: "frame", text: "unused room in the slot of name " + (n + 1), name: n, role: "pad" });
+    });
+    return items;
+  }
+  function looked(items, which, wanted) {            // the bytes a reader looks at to get one name
+    return items.map(function (it) {
+      if (it.name > wanted) return false;
+      if (it.name == wanted) return it.role != "pad" || which == "fixed";
+      return which == "mark" ? true : which == "length" ? it.role == "len" : false;
+    });
+  }
+  function show() {
+    var names = root.querySelector("[name=names]").value.split(",").map(function (s) { return s.trim(); }).filter(Boolean).slice(0, 6);
+    if (want >= names.length) want = -1;
+    var all = FORMS.map(function (f) { return build(names, f[0]); }), most = 1;
+    all.forEach(function (a) { most = Math.max(most, a.length); });
+    list.textContent = "";
+    FORMS.forEach(function (f, i) {
+      var b = document.createElement("button"), by = {}, track = "";
+      all[i].forEach(function (it) { by[it.kind] = (by[it.kind] || 0) + 1; });
+      ["text", "shape", "size", "frame"].forEach(function (k) { if (by[k]) track += '<i class="k-' + k + '" style="width:' + 100 * by[k] / most + '%"></i>'; });
+      b.type = "button"; b.setAttribute("aria-pressed", f[0] == form);
+      b.innerHTML = "<span>" + f[1] + '</span><span class="n">' + plural(all[i].length, "byte") + '</span><span class="track">' + track + "</span>";
+      b.addEventListener("click", function () { form = f[0]; show(); });
+      list.appendChild(b);
+    });
+    wants.textContent = "";
+    [["nothing in particular", -1]].concat(names.map(function (n, i) { return [n, i]; })).forEach(function (w) {
+      var b = document.createElement("button");
+      b.type = "button"; b.textContent = w[0]; b.style.margin = "0 6px 4px 0"; b.setAttribute("aria-pressed", w[1] == want);
+      b.addEventListener("click", function () { want = w[1]; show(); });
+      wants.appendChild(b);
+    });
+    var items = all[FORMS.map(function (f) { return f[0]; }).indexOf(form)], seen = want >= 0 ? looked(items, form, want) : null;
+    cells(hex, items, say, seen);
+    var cut = form == "fixed" && names.some(function (n) { return utf8(n).length > SLOT; });
+    say.textContent = (seen
+      ? "To read \"" + names[want] + "\" the reader looks at " + seen.filter(Boolean).length + " of " + plural(items.length, "byte") +
+        (form == "fixed" ? ": it goes straight to byte " + want * SLOT + "." : form == "length" ? ": it hops from length to length." : ": every byte before it, looking for commas.")
+      : plural(items.length, "byte") + " for " + plural(names.length, "name") + ".") +
+      (cut ? " A name longer than " + SLOT + " bytes was cut: it does not fit its slot." : "");
+  }
+  root.addEventListener("input", show); show();
+})();
+</script>
+</body>
+</html>
