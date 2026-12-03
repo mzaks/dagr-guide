@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DataSink: data that keeps arriving</title>
+<meta name="description" content="A log, a stream of events, a journal: data that is never finished. A Dagr DataSink is a stream of records, each saying what it is and how long, that can be appended to forever, read by old programs, cut short by a crash, and walked from the end. The tenth chapter of a guide to Dagr.">
+<link rel="icon" href="logo.png" type="image/png">
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<header class="top">
+  <div class="in">
+    <div class="crumbs"><a href="./"><img src="logo.png" alt="Dagr"></a><span>A guide to binary formats, and to Dagr</span><span class="draft">draft</span></div>
+    <p class="badge"><b>10</b> Chapter ten</p>
+    <h1>DataSink: data that <em>keeps arriving</em></h1>
+    <p class="lead">Everything so far was one value: a person, a team, a token. It is built, written, and then read. A lot of data is not like that. A log gets a line every time something happens. A stream of events has no last event. For data that is never finished, Dagr has a second container, the DataSink.</p>
+  </div>
+</header>
+<main>
+
+<h2>Why a graph will not do</h2>
+<p>A Dagr graph has one root, and everything hangs from it. To add one more event to a graph of a million events, you would write the whole graph again. A graph is also written from its end towards its beginning, which is how a parent can know where its children are. A file that grows does the opposite: new bytes go at the end, and what is already there is never touched.</p>
+<p>So a DataSink is not a graph. It is a row of small, separate records, one after another.</p>
+
+<pre class="code" data-lang="python">Events = DataSink("Events", node_types=[
+    Node("Click",    fields=["x" >> t.i32 >> required, "y" >> t.i32 >> required]),
+    Node("PageView", fields=["url" >> t.utf8 >> required, "ms" >> t.u32 >> required]),
+    Node("Purchase", fields=["item" >> t.utf8 >> required, "cents" >> t.u32 >> required]),
+])</pre>
+
+<p>Each record is written as three things: <span class="key k-shape">which kind</span> it is, <span class="key k-size">how long</span> it is, and its fields as a packed node from <a href="packed.html">chapter 6</a>. Add some records below and look at what the stream becomes.</p>
+
+<div class="play" id="stream">
+  <div class="bar">
+    <button type="button" data-add="Click">+ a click</button>
+    <button type="button" data-add="PageView">+ a page view</button>
+    <button type="button" data-add="Purchase">+ a purchase</button>
+    <button type="button" data-do="crash" aria-pressed="false">crash in the middle of the last write</button>
+    <button type="button" data-do="reset">start again</button>
+  </div>
+  <div class="bar">
+    <span>read by:</span><span data-pick="reader"></span>
+  </div>
+  <div class="stage">
+    <div class="hex" role="group" aria-label="the bytes of the stream"></div>
+    <ol class="steps"></ol>
+  </div>
+  <div class="legend"><span><i class="k-shape"></i>which kind, tags</span><span><i class="k-size"></i>lengths</span><span><i class="k-number"></i>numbers</span><span><i class="k-text"></i>text</span><span><i class="k-frame"></i>framing</span><span>faded: stepped over</span><span>dashed: not a whole record</span></div>
+  <div class="say" aria-live="polite"></div>
+</div>
+
+<p>Three properties come from those two small numbers in front of each record.</p>
+<ul>
+  <li><strong>Appending is only appending.</strong> A new record goes after the last one. Nothing before it changes, no count is updated, no table is rewritten. Several programs can read the file while one adds to it.</li>
+  <li><strong>An old reader survives new kinds of record.</strong> Choose the reader from before purchases existed. When it meets a kind it does not know, the length tells it how far to step, and it carries on with the next record. It can also keep those bytes and pass them on unchanged.</li>
+  <li><strong>A crash costs one record.</strong> Press "crash in the middle of the last write". The last record's length now promises more bytes than there are, so a reader knows it is not whole and ends the stream before it. Everything written earlier is intact, because nothing earlier was being changed.</li>
+</ul>
+
+<h3>Every record stands alone</h3>
+<p>Whatever layout a type declares, in a sink it is written packed. That makes each record one closed run of bytes with nothing pointing out of it. A record can be copied out of the stream, sent somewhere else, or stored in a database cell, and it is still complete.</p>
+<p>The price is that records cannot refer to each other. There is no pointer from one event to an earlier one, and so no sharing and no cycles across records. If events belong together, they say so the way rows in a table do, with an id.</p>
+
+<h2>Growing the stream's schema</h2>
+<p>A log outlives the program that started it, so the rules for change matter more here than anywhere.</p>
+<ul>
+  <li><strong>A new kind of record goes at the end of the list.</strong> A kind is identified by its position in the schema's list, exactly like a field in a packed node. Old readers step over it.</li>
+  <li><strong>A new field goes at the end of its record.</strong> Old readers ignore it and keep it, as in chapter 6.</li>
+  <li><strong>Nothing is removed or reordered.</strong> A file written last year still has to mean what it meant.</li>
+</ul>
+
+<h2>Reading from the end</h2>
+<p>A stream like this can only be read from the front. Each record's length is at its start, so to find the last record you must step over all the others. For a log that is often the wrong way round: the newest entries are the ones people want.</p>
+<p>A sink can be declared <em>doubly linked</em>. Every record then carries its length a second time, at its end. A reader can start at the end of the file, read that number, jump back to where the record starts, and repeat.</p>
+
+<div class="play" id="tail">
+  <div class="bar">
+    <span>records in the stream:</span><span data-pick="n"></span>
+  </div>
+  <div class="bar">
+    <span>wanted: the last</span><span data-pick="k"></span>
+  </div>
+  <div class="bar">
+    <span>the reader starts:</span><span data-pick="from"></span>
+  </div>
+  <div class="stage"><div class="hex" role="group" aria-label="the bytes of a doubly-linked stream"></div></div>
+  <div class="legend"><span><i class="k-pointer"></i>the length again, for a reader coming from the end</span><span>faded: never looked at</span></div>
+  <div class="say" aria-live="polite"></div>
+</div>
+
+<ul>
+  <li><strong>From the front, the work grows with the file.</strong> The reader looks at two bytes of every record just to get past it. In a log of a million records, that is a million steps to reach the last three.</li>
+  <li><strong>From the end, it grows with what you asked for.</strong> The reader touches the records it wants and nothing else, however long the file is.</li>
+  <li><strong>The second length is written backwards.</strong> A LEB128 number marks its <em>last</em> byte, which is no use to a reader arriving from the right: it would not know where the number begins. So the bytes are stored in reverse order, and the marked byte is the one that reader meets last.</li>
+  <li><strong>It costs a byte or two per record</strong>, and it is decided once. A plain stream and a doubly-linked one are different formats, and a file cannot change from one to the other.</li>
+</ul>
+
+<h2>Next to the usual ways</h2>
+<p>Two other ways of writing such a stream are in wide use.</p>
+<ul>
+  <li><strong>JSON Lines</strong>: one JSON object per line. It can be read by a person and searched with any text tool, which for logs is worth a great deal. Every line spells out every name again, and a reader has to parse each line to learn anything about it, including where it ends.</li>
+  <li><strong>Length-prefixed Protocol Buffers</strong>: each message with its length in front. This is close to a sink, and many systems use it. The length is a convention and not part of the format, so every project decides it again. The kind of record is not in front either: the usual answer is one wrapper message that contains whichever real message is meant.</li>
+</ul>
+<table>
+  <tr><th></th><th>JSON Lines</th><th>Protobuf with lengths</th><th>DataSink</th></tr>
+  <tr><td>readable without tools</td><td>yes</td><td>no</td><td>no</td></tr>
+  <tr><td>step over a record</td><td>scan to the line end</td><td>by its length</td><td>by its length</td></tr>
+  <tr><td>kind of record</td><td>a field you choose</td><td>a wrapper message</td><td>in front of each record</td></tr>
+  <tr><td>names in every record</td><td>yes</td><td>no</td><td>no</td></tr>
+  <tr><td>read from the end</td><td>scan backwards for line ends</td><td>no</td><td>if doubly linked</td></tr>
+</table>
+
+<h2>What a sink is not</h2>
+<ul>
+  <li><strong>It is not a database.</strong> There is no index. Finding the record with a given value means reading records until you meet it. Nothing can be changed or deleted.</li>
+  <li><strong>It does not protect itself.</strong> A crash at the end is handled, as you saw. A byte damaged in the <em>middle</em> is not: if a length is wrong, the reader lands in the wrong place and everything after it is misread. Dagr has no checksums of its own. A sink can have a header like the one in <a href="token.html">chapter 9</a>, and it can carry records <em>about</em> the stream, such as a signature over everything before it, but what goes in them is yours to decide.</li>
+  <li><strong>It does not replace a message queue.</strong> A sink is a format for bytes in a file or on a connection. Who may write, who has read how far, and what happens when a disk is full are questions for the program around it.</li>
+</ul>
+
+<div class="note">
+  <p><strong>What these panels are.</strong></p>
+  <ul>
+    <li><strong>The bytes are computed in your browser</strong> and are checked against Dagr's reference writer for sinks, plain and doubly linked: identical.</li>
+    <li><strong>The readers are checked too</strong>: what a current reader and an older one see, what is left of a stream cut at every possible byte, and reading from the end, all against the reference reader.</li>
+  </ul>
+</div>
+
+<h2>Try it</h2>
+<ol>
+  <li>Add a click and point at its bytes. Which byte says it is a click, and which says how long it is?</li>
+  <li>Add two purchases and switch to the older reader. How many bytes of a purchase does it look at before stepping over it?</li>
+  <li>Press the crash button with the older reader selected and a purchase as the last record. Does it matter to that reader that it could not have understood the record anyway?</li>
+  <li>In the second panel, compare 6 records with 24, reading the last 3 from each end. Which count changes?</li>
+  <li>A record in a doubly-linked stream is 200 bytes long. How many bytes does its second length take, and what would the reader coming from the end see first?</li>
+</ol>
+
+<h2>What comes next</h2>
+<p>Chapter 11, not written yet, goes back to a single value and asks where exactly its bytes sit in memory. Some code, the kind that processes many numbers at once on a processor or a graphics card, insists on data at particular addresses. It is about alignment.</p>
+
+<nav class="chapters" data-here="sink.html" aria-label="Chapters"></nav>
+</main>
+
+<script src="guide.js"></script>
+<script src="sink.js"></script>
+<script>
+function hexOf(byte) { return (byte < 16 ? "0" : "") + byte.toString(16); }
+function describe(v) {
+  return v.type == "Click" ? "a click at " + v.x + ", " + v.y
+       : v.type == "PageView" ? "a view of " + v.url + " for " + v.ms + " ms"
+       : "a purchase of " + v.item + " for " + v.cents + " cents";
+}
+function pickers(root, picks, state, show) {
+  Object.keys(picks).forEach(function (key) {
+    var into = root.querySelector("[data-pick=" + key + "]");
+    picks[key].forEach(function (item) {
+      var b = document.createElement("button");
+      b.type = "button"; b.textContent = item[1]; b.style.margin = "0 6px 4px 0"; b.setAttribute("aria-pressed", item[0] == state[key]);
+      b.addEventListener("click", function () {
+        state[key] = item[0];
+        into.querySelectorAll("button").forEach(function (o) { o.setAttribute("aria-pressed", o == b); });
+        show();
+      });
+      into.appendChild(b);
+    });
+  });
+}
+var SAMPLES = {
+  Click: [{ x: 10, y: -3 }, { x: 640, y: 480 }, { x: 3, y: 70000 }, { x: -1, y: 1 }],
+  PageView: [{ url: "/home", ms: 1200 }, { url: "/tea", ms: 45 }, { url: "/cart", ms: 9000000 }],
+  Purchase: [{ item: "tea", cents: 450 }, { item: "teapot", cents: 2899 }, { item: "cup", cents: 600 }]
+};
+function sample(type, n) { var s = SAMPLES[type][n % SAMPLES[type].length], r = { type: type }; Object.keys(s).forEach(function (k) { r[k] = s[k]; }); return r; }
+
+// A stream you append to, and two readers.
+(function () {
+  var root = document.getElementById("stream"), say = root.querySelector(".say"), hex = root.querySelector(".hex"), steps = root.querySelector(".steps");
+  var state = { reader: "3" }, records, crashed, counts;
+  function reset() { records = [sample("Click", 0), sample("PageView", 0), sample("Purchase", 0)]; counts = { Click: 1, PageView: 1, Purchase: 1 }; crashed = false; }
+  function show() {
+    var out = Sink.stream(records, false), bytes = crashed ? out.bytes.slice(0, -2) : out.bytes;
+    var seen = Sink.read(bytes, +state.reader, false);
+    function light(from, to) { Array.prototype.forEach.call(hex.children, function (b, i) { b.classList.toggle("on", i >= from && i < to); }); }
+    hex.textContent = "";
+    bytes.forEach(function (byte, at) {
+      var r = out.regions.filter(function (x) { return at >= x.start && at < x.stop; })[0];
+      var rec = seen.records.filter(function (x) { return at >= x.start && at < x.stop; })[0];
+      var b = document.createElement("button");
+      b.type = "button"; b.textContent = hexOf(byte);
+      b.className = "k-" + r.kind + (at >= seen.end ? " to" : "") + (rec && !rec.value && at >= rec.content ? " dim" : "");
+      b.setAttribute("aria-label", "byte " + at + ", " + hexOf(byte) + ", " + r.text);
+      ["mouseenter", "focus", "click"].forEach(function (e) {
+        b.addEventListener(e, function () { light(r.start, r.stop); say.textContent = "byte " + at + " = " + hexOf(byte) + ": " + r.text + "."; });
+      });
+      hex.appendChild(b);
+    });
+    steps.textContent = "";
+    seen.records.forEach(function (rec) {
+      var li = document.createElement("li");
+      li.className = "ok"; li.tabIndex = 0;
+      li.textContent = rec.value ? describe(rec.value)
+        : "a record of kind " + rec.id + ", which this reader does not know: " + plural(rec.stop - rec.content, "byte") + " stepped over, and kept";
+      ["mouseenter", "focus"].forEach(function (e) { li.addEventListener(e, function () { light(rec.start, rec.stop); }); });
+      steps.appendChild(li);
+    });
+    if (seen.end < bytes.length) {
+      var li = document.createElement("li");
+      li.className = "no"; li.textContent = plural(bytes.length - seen.end, "byte") + " that are not a whole record. The stream ends before them.";
+      steps.appendChild(li);
+    }
+    root.querySelector("[data-do=crash]").setAttribute("aria-pressed", crashed);
+    say.textContent = plural(bytes.length, "byte") + " in the stream. The reader sees " + plural(seen.records.length, "record") +
+      (seen.end < bytes.length ? " and stops at the damage" : "") + ". Point at a byte, or at a line.";
+  }
+  root.querySelectorAll("[data-add]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      if (records.length >= 9) records.shift();
+      records.push(sample(b.dataset.add, counts[b.dataset.add]++)); crashed = false; show();
+    });
+  });
+  root.querySelector("[data-do=crash]").addEventListener("click", function () { crashed = !crashed && records.length > 0; show(); });
+  root.querySelector("[data-do=reset]").addEventListener("click", function () { reset(); show(); });
+  reset();
+  pickers(root, { reader: [["3", "today's reader"], ["2", "a reader from before purchases existed"]] }, state, show);
+  show();
+})();
+
+// The last few records, from the front and from the end.
+(function () {
+  var root = document.getElementById("tail"), say = root.querySelector(".say"), hex = root.querySelector(".hex");
+  var state = { n: "12", k: "3", from: "end" };
+  function show() {
+    var n = +state.n, k = Math.min(+state.k, n), records = [], order = ["Click", "PageView", "Click", "Purchase"];
+    for (var i = 0; i < n; i++) records.push(sample(order[i % 4], i));
+    var out = Sink.stream(records, true), touched = [], all = Sink.read(out.bytes, 3, true).records;
+    function mark(from, to) { for (var i = from; i < to; i++) touched[i] = true; }
+    if (state.from == "front") {
+      mark(0, 1);
+      all.forEach(function (r, i) { mark(r.start, i >= n - k ? r.stop : r.content); });
+      out.regions.forEach(function (r) { if (r.role == "back") for (var i = r.start; i < r.stop; i++) touched[i] = false; });
+    } else {
+      Sink.readBack(out.bytes, k).forEach(function (r) { mark(r.start, r.stop); });
+    }
+    hex.textContent = "";
+    out.bytes.forEach(function (byte, at) {
+      var r = out.regions.filter(function (x) { return at >= x.start && at < x.stop; })[0];
+      var b = document.createElement("button");
+      b.type = "button"; b.textContent = hexOf(byte); b.className = "k-" + r.kind + (touched[at] ? "" : " dim");
+      b.setAttribute("aria-label", "byte " + at + ", " + hexOf(byte) + ", " + r.text + (touched[at] ? "" : ", never looked at"));
+      ["mouseenter", "focus", "click"].forEach(function (e) {
+        b.addEventListener(e, function () { say.textContent = "byte " + at + " = " + hexOf(byte) + ": " + r.text + "."; });
+      });
+      hex.appendChild(b);
+    });
+    var looked = touched.filter(Boolean).length, front = 0;
+    all.forEach(function (r, i) { front += i >= n - k ? 0 : 1; });
+    say.textContent = "To read the last " + plural(k, "record") + " of " + n + ", starting at the " + state.from + ", the reader looks at " +
+      looked + " of " + plural(out.bytes.length, "byte") + (state.from == "front" ? ": it steps over " + plural(front, "record") + " first." : ". It never sees the others.");
+  }
+  pickers(root, { n: [["6", "6"], ["12", "12"], ["24", "24"]], k: [["1", "1"], ["3", "3"]],
+                  from: [["front", "at the front"], ["end", "at the end"]] }, state, show);
+  show();
+})();
+</script>
+</body>
+</html>

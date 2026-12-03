@@ -228,3 +228,4 @@ svg.graph circle.out { fill: none; stroke-dasharray: 4 4; }
 .play .steps li.ok::before { content: "\2713"; }
 .play .steps li.no::before { content: "\2717"; }
 .play .steps li.no { border-color: var(--text); font-weight: 600; }
+.play .steps li[tabindex] { cursor: default; }
