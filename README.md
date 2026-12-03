@@ -19,6 +19,7 @@ the `docs` folder of `main`). No build step for the pages themselves.
   Dagr nor cargo.
 
       python3 tools/build_flavours.py --dagr ~/dev/RethinkingDagr
+      python3 tools/build_graphs.py --dagr ~/dev/RethinkingDagr     # graphs.html: docs/data/graphs.js
 
 ## Adding a chapter
 

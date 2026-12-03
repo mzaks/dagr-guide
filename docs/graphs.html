@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Graphs, not trees</title>
+<meta name="description" content="Most formats can only write trees. Real data shares things and loops back on itself. What that does to a format's bytes, to equality and to memory, and why Dagr builds graphs in an arena. The fourth chapter of a guide to Dagr.">
+<link rel="icon" href="logo.png" type="image/png">
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<header class="top">
+  <div class="in">
+    <div class="crumbs"><a href="./"><img src="logo.png" alt="Dagr"></a><span>A guide to binary formats, and to Dagr</span><span class="draft">draft</span></div>
+    <p class="badge"><b>4</b> Chapter four</p>
+    <h1>Graphs, not <em>trees</em></h1>
+    <p class="lead">Put a record inside a record and you have a tree, and every format can write a tree. But data is rarely that tidy. Two orders belong to one customer. Your friend has you as a friend. This chapter is about what breaks when data stops being a tree, in the bytes and in the program that builds them.</p>
+  </div>
+</header>
+<main>
+
+<h2>Where trees stop</h2>
+<p>A record that holds other records is written by writing them inside it, and they hold theirs the same way. JSON does this with braces, Protocol Buffers with a length in front of each inner message. It works as long as everything has exactly one place to be.</p>
+<p>Two things in ordinary data do not:</p>
+<ul>
+  <li><strong>Sharing.</strong> Something is referred to from two places. A tree has to write it twice, and the reader gets two things back with no way to know they were one.</li>
+  <li><strong>Cycles.</strong> Something refers, directly or through others, back to itself. A tree cannot write that at all. It would never finish.</li>
+</ul>
+<p>Here are four people. An arrow means "has as a friend". Start with the tree, then add the arrows that make it something else, and see what each way of writing it down makes of it.</p>
+
+<div class="play" id="people">
+  <div class="bar">
+    <button type="button" data-preset="tree">a tree</button>
+    <button type="button" data-preset="shared">a shared friend</button>
+    <button type="button" data-preset="cycle">a cycle</button>
+    <span class="edges"></span>
+  </div>
+  <div class="stage split">
+    <svg class="plot graph" viewBox="0 0 360 225" role="img" aria-label="Four people and the friendships between them"></svg>
+    <pre class="what"></pre>
+  </div>
+  <div class="bar modes">
+    <span>show:</span>
+  </div>
+  <div class="say" aria-live="polite"></div>
+</div>
+
+<ul>
+  <li><strong>A shared friend is written twice.</strong> With "a shared friend", Dan appears under Bob and again under Cate. Nothing is wrong yet, but if Dan were a large record, or shared a thousand times, the cost would be plain. And whoever reads it back has two Dans.</li>
+  <li><strong>A cycle never ends.</strong> With "a cycle", Dan has Alex as a friend, who has Bob, who has Dan. The panel gives up after a screenful. A real writer runs until the memory is gone.</li>
+  <li><strong>Numbering the people fixes the writing.</strong> Choose "with ids": give every person a number, write each once in a flat list, and write numbers where friends were. This is what people do in JSON and in Protocol Buffers, and it works. But the format no longer knows that those numbers are people. Checking that number 4 exists, and turning it back into Dan, is now your program's job, in every program that reads the data.</li>
+</ul>
+
+<h2>Pointers in the bytes</h2>
+<p>The other fix is to let the format itself say "that one, over there". Each node is written once, and where it is referred to, the bytes hold a <span class="key k-pointer">pointer</span>: the distance from here to there. Readers follow it without knowing or caring that it is a number.</p>
+<p>These are the same three graphs, written by Dagr. In the regular layout every node sits behind a pointer. In the packed layout nodes are written inside their parent, which is to say as a tree. Point at a pointer to see where it leads.</p>
+
+<div class="play" id="bytes">
+  <div class="bar">
+    <span class="graphs"></span>
+    <span class="layouts"></span>
+  </div>
+  <div class="stage"><div class="hex" role="group" aria-label="the bytes of the buffer"></div></div>
+  <div class="legend"></div>
+  <div class="say" aria-live="polite"></div>
+</div>
+
+<ul>
+  <li><strong>For a tree, pointers are pure cost.</strong> With "a tree" the packed form is a little smaller. Nothing is shared, so the pointers bought nothing.</li>
+  <li><strong>With sharing, they pay for themselves.</strong> With "a shared friend" the regular form has Dan once and two pointers to him, one from Bob's list and one from Cate's. The packed form has him twice and is the larger of the two.</li>
+  <li><strong>A cycle needs a pointer that goes backwards.</strong> With "a cycle", find the last four bytes of the regular form. That is Dan's friend, a pointer back to byte 1, where Alex is. The packed layout has no pointers, so it cannot write this graph at all.</li>
+  <li><strong>That backward pointer is four bytes, and the others are one.</strong> The distance would fit in less. But the writer met Dan while it was still in the middle of writing Alex, so it did not yet know how far away Alex would end up. It left a slot wide enough for any distance in the buffer, carried on, and filled the slot in at the end. This is the trick from <a href="numbers.html">chapter 2</a>, a number written wider than it needs to be so that it can be decided later.</li>
+</ul>
+<p>So the bytes are a solved problem: write each node once, point at it, leave a slot when you must point at something unfinished. The harder half of the story is not in the bytes at all.</p>
+
+<h2>The trouble in memory</h2>
+<p>Before a graph is written it has to exist in your program, and the obvious way to hold one is the way every language teaches: an object for each person, with a list of references to other people.</p>
+<pre><code data-lang="swift">let alex = Person(name: "Alex")
+let bob = Person(name: "Bob")
+alex.friends = [bob]
+bob.friends = [alex]</code></pre>
+<p>Four lines, and two things have already gone wrong.</p>
+
+<h3>Asking a simple question</h3>
+<p>Is this graph equal to that one? The obvious way to compare two people is to compare their names and then their friends, who are people, so compare their names and then their friends. In the first panel, choose "a cycle" and then "equal? the obvious way" to watch it go round. Printing a person does the same. So does computing a hash.</p>
+<p>The fix is for the comparison to keep a list of the pairs it is already comparing. If it meets one of them again, it does not go round a second time. Choose "equal? keeping a list". Every function that walks the graph needs this treatment: equality, hashing, printing, and writing it out. Dagr generates all of them for the types in your schema, so you do not write them, but it is worth knowing that they are there and why.</p>
+
+<h3>Letting go</h3>
+<p>The second problem is quieter. Many languages free an object when the last reference to it goes away: Swift, Rust's <code>Rc</code>, C++'s <code>shared_ptr</code>. Alex holds a reference to Bob, and Bob to Alex. When your program is done with both, each is still referred to by the other, so neither is freed. That is a memory leak, and it needs no bug in your code, only a cycle in your data.</p>
+<p>Languages with a garbage collector that traces what is still reachable, such as Java, Go, JavaScript and Python, do not have this problem. Others give you weak references, and you must decide which arrow of every cycle is the weak one. Rust goes further and makes a graph of objects that point at each other awkward to write in the first place.</p>
+
+<h2>The arena</h2>
+<p>Dagr's answer is to stop using references between objects. All the people live in one table, owned by one object, the <strong>arena</strong>. A person in your hands is not the record. It is a small handle: the arena, and a row number in it. A friend is a row number too.</p>
+<pre><code data-lang="swift">let arena = SocialGraphArena()
+var alex = arena.newPerson(name: "Alex")
+var bob = arena.newPerson(name: "Bob")
+alex.friends = [bob]
+bob.friends = [alex]          // a cycle, and nothing to leak
+
+print(alex.friends[0].friends[0].name)   // "Alex"</code></pre>
+<p>The code reads the same as before, because the handle has the properties the object had. Underneath, everything is different:</p>
+<ul>
+  <li><strong>A cycle is two numbers.</strong> Row 0 mentions row 1, row 1 mentions row 0. Nothing holds anything alive.</li>
+  <li><strong>Everything is freed at once.</strong> Let go of the arena and every node in it goes, however they were connected.</li>
+  <li><strong>It is the same in every language.</strong> A table and row numbers can be written in Rust, C, Go, Swift or Java without fighting any of them, so Dagr can generate the same design for each.</li>
+  <li><strong>The graph can be changed.</strong> Nodes can be added, rewired and deleted before it is written out, or after it was read in.</li>
+</ul>
+<p>It is not free, and you should know what it costs:</p>
+<ul>
+  <li><strong>Every access goes through the arena.</strong> Reading a name is a lookup in a table, not a field of an object.</li>
+  <li><strong>A handle means something only with its arena.</strong> You cannot hand a person to code that does not have the arena they live in.</li>
+  <li><strong>Deleting needs care.</strong> A handle to a deleted row must not quietly become a handle to whatever is put there next, so the arena has to recognise a stale handle when it is used. For that reason deleting is something a schema asks for, not something every graph pays for.</li>
+  <li><strong>It is a lot of machinery if you only want to write something once.</strong></li>
+</ul>
+
+<h2>When you do not need one</h2>
+<p>The last cost matters, because much data is built once, written, and forgotten, and much data is only read.</p>
+<ul>
+  <li><strong>Trees need no arena.</strong> If your types are packed, the data is a tree by construction. Dagr then also generates plain values, ordinary structs you fill in and hand to a writer, with no arena behind them.</li>
+  <li><strong>Reading needs no arena either.</strong> Dagr's readers can work on the bytes as they are: asking a person for their friends follows a pointer, and nothing is built in memory. A cycle is harmless there, since nothing is expanded until you ask for it. A reader that does rebuild the whole graph keeps a table of what it has already rebuilt, for the same reason equality does, and refuses data nested deeper than a fixed limit, because bytes from a stranger may be built to make it run for ever.</li>
+  <li><strong>Graphs built once could be lighter, and this is planned.</strong> For a graph that is assembled, written and thrown away, plain objects with ordinary references would do, if something broke the cycles at the end. The plan is to generate those objects together with one call that walks the graph and dissolves its cycles so that everything can be freed. It is not built yet. Today a graph with sharing or cycles is built in an arena.</li>
+</ul>
+
+<div class="note">
+  <p><strong>What the panels are.</strong> The first is a drawing: the text in it is produced by a few lines of JavaScript that walk the arrows, not by any format. The second shows Dagr's bytes, written by its reference writer and explained by <code>dagr explain</code>.</p>
+</div>
+
+<h2>Try it</h2>
+<ol>
+  <li>In the first panel, start from "a tree" and add only the arrow from Bob to Alex. How many people are in the smallest cycle you can make?</li>
+  <li>With "a shared friend", count the comparisons the obvious way of testing equality makes, and then with a list. Why does the list help even though nothing loops?</li>
+  <li>In the second panel, with "a shared friend", find the two pointers to Dan. Are they the same number? Should they be?</li>
+  <li>All four people in the regular form use one table. Find it, and find the four bytes that refer to it.</li>
+  <li>A format with ids and a format with pointers both write each person once. Name one thing a reader of the pointer form can do that a reader of the id form cannot do without help from your program.</li>
+</ol>
+
+<h2>What comes next</h2>
+<p>Whether a node sits behind a pointer or inside its parent turned out to decide a great deal: sharing, cycles, size. In Dagr that is one switch on a type, and there is a second switch beside it. <a href="flavours.html">Chapter 5</a> puts the two together.</p>
+
+<nav class="chapters" data-here="graphs.html" aria-label="Chapters"></nav>
+</main>
+
+<script src="guide.js"></script>
+<script src="data/graphs.js"></script>
+<script>
+// Four people and arrows between them: as a tree, as a list with ids, and
+// what comparing the graph with a copy of itself does.
+(function () {
+  var root = document.getElementById("people"), say = root.querySelector(".say");
+  var svg = root.querySelector("svg"), text = root.querySelector(".what");
+  var AT = { Alex: [180, 34], Bob: [66, 112], Cate: [294, 112], Dan: [180, 190] }, NAMES = Object.keys(AT);
+  var EDGES = [["Alex", "Bob"], ["Alex", "Cate"], ["Bob", "Dan"], ["Cate", "Dan"], ["Dan", "Alex"], ["Bob", "Alex"]];
+  var PRESETS = { tree: [0, 1, 2], shared: [0, 1, 2, 3], cycle: [0, 1, 2, 3, 4] };
+  var MODES = [["tree", "as a tree"], ["ids", "with ids"], ["naive", "equal? the obvious way"], ["aware", "equal? keeping a list"]];
+  var on = {}, mode = "tree", LINES = 22;
+  PRESETS.tree.forEach(function (i) { on[i] = true; });
+
+  function friends(name) {
+    return EDGES.filter(function (e, i) { return on[i] && e[0] == name; }).map(function (e) { return e[1]; });
+  }
+  function reachable() {
+    var seen = [], todo = ["Alex"];
+    while (todo.length) {
+      var n = todo.shift();
+      if (seen.indexOf(n) < 0) { seen.push(n); todo = todo.concat(friends(n)); }
+    }
+    return NAMES.filter(function (n) { return seen.indexOf(n) >= 0; });
+  }
+  function cyclic() {
+    var state = {};
+    function visit(n) {
+      if (state[n] == 1) return true;
+      if (state[n] == 2) return false;
+      state[n] = 1;
+      var found = friends(n).some(visit);
+      state[n] = 2; return found;
+    }
+    return visit("Alex");
+  }
+  function draw() {
+    var html = '<defs><marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">' +
+               '<path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>';
+    EDGES.forEach(function (e, i) {
+      if (!on[i]) return;
+      var a = AT[e[0]], b = AT[e[1]], dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy);
+      var ux = dx / len, uy = dy / len, ox = -uy * 6, oy = ux * 6;
+      html += '<line x1="' + (a[0] + ux * 24 + ox) + '" y1="' + (a[1] + uy * 24 + oy) + '" x2="' + (b[0] - ux * 26 + ox) +
+              '" y2="' + (b[1] - uy * 26 + oy) + '" stroke="currentColor" stroke-width="2" marker-end="url(#tip)"/>';
+    });
+    var inside = reachable();
+    NAMES.forEach(function (n) {
+      var here = inside.indexOf(n) >= 0;
+      html += '<circle cx="' + AT[n][0] + '" cy="' + AT[n][1] + '" r="22" class="' + (here ? "in" : "out") + '"/>' +
+              '<text x="' + AT[n][0] + '" y="' + (AT[n][1] + 4) + '" text-anchor="middle" class="l">' + n + "</text>";
+    });
+    svg.innerHTML = html;
+  }
+
+  function asTree() {
+    var lines = [], written = {}, cut = false;
+    function write(n, depth) {
+      if (lines.length >= LINES) { cut = true; return; }
+      lines.push("  ".repeat(depth) + n); written[n] = (written[n] || 0) + 1;
+      friends(n).forEach(function (f) { write(f, depth + 1); });
+    }
+    write("Alex", 0);
+    if (cut) lines.push("  … and so on, without end");
+    var people = reachable(), total = lines.length - (cut ? 1 : 0);
+    var twice = people.filter(function (n) { return written[n] > 1; });
+    return [lines.join("\n"), cut
+      ? "There is a cycle, so the tree never ends. The panel stopped after " + LINES + " lines."
+      : plural(people.length, "person").replace("persons", "people") + ", written " + plural(total, "time") + "." +
+        (twice.length ? " " + twice.join(" and ") + (twice.length > 1 ? " are" : " is") + " there more than once." : " Each exactly once: this graph is a tree.")];
+  }
+  function withIds() {
+    var people = reachable(), id = {};
+    people.forEach(function (n, i) { id[n] = i + 1; });
+    return [people.map(function (n) {
+      var f = friends(n).map(function (x) { return id[x]; });
+      return id[n] + "  " + (n + "    ").slice(0, 5) + " friends: " + (f.length ? f.join(", ") : "none");
+    }).join("\n"), "Each person once, whatever the arrows do. The friends are now plain numbers, and it is up to the reader to know that they mean people."];
+  }
+  function equal(aware) {
+    var lines = [], listed = {}, calls = 0, cut = false;
+    function compare(n, depth) {
+      if (lines.length >= LINES) { cut = true; return; }
+      var pad = "  ".repeat(depth), call = pad + n + " = " + n + "′ ?";
+      if (aware && listed[n]) { lines.push(call + "  on the list, skip"); return; }
+      listed[n] = true; calls++;
+      var f = friends(n);
+      lines.push(call + (f.length ? "  names match, now " + plural(f.length, "friend") : "  names match, no friends"));
+      f.forEach(function (x) { compare(x, depth + 1); });
+    }
+    compare("Alex", 0);
+    if (cut) lines.push("  … until the program runs out of stack");
+    return [lines.join("\n"), cut ? "Comparing the graph with a copy of itself never finishes: each person leads back to one already being compared."
+      : "Equal, after comparing " + plural(calls, "pair") + " of people." +
+        (aware ? " A pair met again is skipped, so a cycle cannot trap it." : cyclic() ? "" : " No cycle here, so even the obvious way finishes.")];
+  }
+  function show() {
+    draw();
+    var result = mode == "tree" ? asTree() : mode == "ids" ? withIds() : equal(mode == "aware");
+    text.textContent = result[0]; say.textContent = result[1];
+    root.querySelectorAll(".edges button").forEach(function (b, i) { b.setAttribute("aria-pressed", !!on[i]); });
+  }
+  var edges = root.querySelector(".edges");
+  EDGES.forEach(function (e, i) {
+    var b = document.createElement("button");
+    b.type = "button"; b.textContent = e[0] + " → " + e[1]; b.style.margin = "0 6px 4px 0";
+    b.addEventListener("click", function () { on[i] = !on[i]; show(); });
+    edges.appendChild(b);
+  });
+  root.querySelectorAll("[data-preset]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      on = {}; PRESETS[b.dataset.preset].forEach(function (i) { on[i] = true; }); show();
+    });
+  });
+  var modes = root.querySelector(".modes");
+  MODES.forEach(function (m) {
+    var b = document.createElement("button");
+    b.type = "button"; b.textContent = m[1]; b.setAttribute("aria-pressed", m[0] == mode);
+    b.addEventListener("click", function () {
+      mode = m[0];
+      modes.querySelectorAll("button").forEach(function (o) { o.setAttribute("aria-pressed", o == b); });
+      show();
+    });
+    modes.appendChild(b);
+  });
+  show();
+})();
+
+// The same three graphs in Dagr's bytes: behind pointers, or inside the parent.
+(function () {
+  var root = document.getElementById("bytes"), say = root.querySelector(".say"), hex = root.querySelector(".hex");
+  var data = window.DAGR_GRAPHS;
+  var GRAPHS = [["tree", "a tree"], ["shared", "a shared friend"], ["cycle", "a cycle"]];
+  var LAYOUTS = [["regular", "regular: behind pointers"], ["packed", "packed: inside the parent"]];
+  var graph = "tree", layout = "regular";
+  function size(g, l) { return data[g][l] ? data[g][l].hex.length / 2 + " bytes" : "cannot be written"; }
+  function show() {
+    var entry = data[graph][layout], legend = root.querySelector(".legend");
+    root.querySelectorAll(".layouts button").forEach(function (b, i) { b.textContent = LAYOUTS[i][1] + ", " + size(graph, LAYOUTS[i][0]); });
+    if (!entry) {
+      hex.textContent = ""; legend.textContent = "";
+      say.textContent = "This graph cannot be written in the packed layout. Alex would have to be inside Dan, who is inside Bob, who is inside Alex.";
+      return;
+    }
+    var cells = drawExplained(hex, say, entry), by = {};
+    cells.forEach(function (c) { by[c.kind] = (by[c.kind] || 0) + 1; });
+    legend.innerHTML = EXPLAIN_KINDS.map(function (k) {
+      return '<span><i class="k-' + k[0] + '"></i>' + k[1] + ": " + (by[k[0]] || 0) + "</span>";
+    }).join("");
+    var dans = (entry.hex.match(/0344616e/g) || []).length;
+    say.textContent = cells.length + " bytes, " + (by.pointer || 0) + " of them pointers. Dan is in the buffer " +
+      (dans == 1 ? "once" : dans + " times") + ". Point at a byte.";
+  }
+  function row(into, items, get, set) {
+    items.forEach(function (item) {
+      var b = document.createElement("button");
+      b.type = "button"; b.textContent = item[1]; b.style.margin = "0 6px 4px 0"; b.setAttribute("aria-pressed", item[0] == get());
+      b.addEventListener("click", function () {
+        set(item[0]);
+        into.querySelectorAll("button").forEach(function (o) { o.setAttribute("aria-pressed", o == b); });
+        show();
+      });
+      into.appendChild(b);
+    });
+  }
+  row(root.querySelector(".graphs"), GRAPHS, function () { return graph; }, function (v) { graph = v; });
+  row(root.querySelector(".layouts"), LAYOUTS, function () { return layout; }, function (v) { layout = v; });
+  show();
+})();
+</script>
+</body>
+</html>

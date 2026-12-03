@@ -7,7 +7,7 @@ var CHAPTERS = [
   ["Why bytes", null],
   ["Numbers and text", "numbers.html"],
   ["Records: names, labels, tables", "records.html"],
-  ["Graphs, not trees", null],
+  ["Graphs, not trees", "graphs.html"],
   ["One graph, four layouts", "flavours.html"],
   ["Packed, next to Protocol Buffers", null],
   ["Regular, next to FlatBuffers and Cap'n Proto", null],
@@ -33,15 +33,20 @@ var CHAPTERS = [
 })();
 
 // Colours for the code: comments, words of the language, numbers, texts,
-// names of types.
+// names of types. Two languages, no library.
 (function () {
-  var words = {};
-  ("and as assert break class continue def del elif else except finally for from if import in is " +
-   "lambda not or pass raise return try while with yield None True False").split(" ")
-    .forEach(function (w) { words[w] = true; });
+  var LANGS = {
+    python: ["#[^\\n]*", "and as assert break class continue def del elif else except finally for from if import in is " +
+             "lambda not or pass raise return try while with yield None True False"],
+    swift: ["//[^\\n]*", "let var func class struct enum extension protocol return if else guard for in while do defer " +
+            "true false nil self init public private static inout"]
+  };
   function escape(text) { return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
-  document.querySelectorAll("pre code[data-lang=python]").forEach(function (code) {
-    var parts = /(#[^\n]*)|("(?:[^"\\\n]|\\.)*")|(\b\d+\b)|([A-Za-z_][A-Za-z0-9_]*)/g;
+  document.querySelectorAll("pre code[data-lang]").forEach(function (code) {
+    var lang = LANGS[code.dataset.lang], words = {};
+    if (!lang) return;
+    lang[1].split(" ").forEach(function (w) { words[w] = true; });
+    var parts = new RegExp("(" + lang[0] + ')|("(?:[^"\\\\\\n]|\\\\.)*")|(\\b\\d+\\b)|([A-Za-z_][A-Za-z0-9_]*)', "g");
     var text = code.textContent, out = "", last = 0, m;
     while ((m = parts.exec(text))) {
       out += escape(text.slice(last, m.index));
@@ -109,3 +114,47 @@ function drawBytes(into, bytes, kind) {
   });
 }
 function plural(n, word) { return n + " " + word + (n == 1 ? "" : "s"); }
+
+// ── A buffer explained by `dagr explain`: one cell a byte, coloured by what
+// it is; pointing at a cell says what it means and outlines where it points.
+var EXPLAIN_KINDS = [["number", "numbers"], ["text", "text"], ["size", "lengths and counts"],
+                     ["pointer", "pointers"], ["shape", "tables, tags, presence bits"], ["frame", "framing"]];
+function explainKind(record) {
+  var d = record.description;
+  return /^Framing/.test(d) ? "frame" : /^VTable|^Packed tag|bitset/.test(d) ? "shape"
+       : /pointer|^Array entry/.test(d) ? "pointer" : /length|count|^Array header/.test(d) ? "size"
+       : /^Field [^—]*\(utf8\)/.test(d) ? "text" : "number";
+}
+function explainCells(entry) {
+  var n = entry.hex.length / 2, cells = [];
+  for (var i = 0; i < n; i++) cells.push({ hex: entry.hex.substr(i * 2, 2), records: [] });
+  entry.records.forEach(function (r) { for (var i = r.start; i < r.stop; i++) cells[i].records.push(r); });
+  cells.forEach(function (c) { c.kind = c.records.length ? explainKind(c.records[0]) : "frame"; });
+  return cells;
+}
+function drawExplained(hex, say, entry) {
+  var cells = explainCells(entry);
+  function pick(at) {
+    var cell = cells[at], buttons = hex.children, own = cell.records[0];
+    for (var i = 0; i < buttons.length; i++) {
+      buttons[i].classList.toggle("on", !!own && i >= own.start && i < own.stop);
+      buttons[i].classList.remove("to");
+    }
+    var target = own && /pointer|Array entry|VTable reference/.test(own.description) && /abs pos (\d+)/.exec(own.value);
+    if (target && buttons[+target[1]]) buttons[+target[1]].classList.add("to");
+    var seen = {}, lines = cell.records.map(function (r) {
+      return "<b>" + r.description.replace(/</g, "&lt;") + "</b>: " + r.value.replace(/</g, "&lt;");
+    }).filter(function (l) { var s = l.replace(/@\d+/g, ""); return seen[s] ? false : (seen[s] = true); });
+    say.innerHTML = "byte " + at + " = " + cell.hex + ". " + lines.join("<br>") +
+      (cell.records.length > lines.length ? "<br>(used by " + cell.records.length + " nodes)" : "");
+  }
+  hex.textContent = "";
+  cells.forEach(function (c, at) {
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "k-" + c.kind; b.textContent = c.hex;
+    b.setAttribute("aria-label", "byte " + at + ", " + c.hex + (c.records[0] ? ", " + c.records[0].description : ""));
+    ["mouseenter", "focus", "click"].forEach(function (e) { b.addEventListener(e, function () { pick(at); }); });
+    hex.appendChild(b);
+  });
+  return cells;
+}

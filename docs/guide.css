@@ -193,3 +193,12 @@ input[type=text].short { width: 7.5em; }
 .card .ok, .card .wrong { font-weight: 700; padding: 0 4px; border-radius: 3px; }
 .card .ok { background: var(--k-number); }
 .card .wrong { background: var(--k-pointer); text-decoration: underline wavy; }
+
+/* Chapter 4: people and the arrows between them. */
+svg.graph { color: var(--text); max-width: 380px; align-self: start; }
+svg.graph circle { stroke: var(--text); stroke-width: 2; }
+svg.graph circle.in { fill: var(--k-shape); }
+svg.graph circle.out { fill: none; stroke-dasharray: 4 4; }
+#people .split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+#people pre.what { min-height: 20em; }
+@media (max-width: 640px) { #people .split { grid-template-columns: minmax(0, 1fr); } #people pre.what { min-height: 0; } }
