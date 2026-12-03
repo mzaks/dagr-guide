@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alignment: where exactly the bytes sit</title>
+<meta name="description" content="Code that processes many numbers at once, on a processor's vector unit or on a graphics card, wants its data at particular addresses. What alignment is, why Dagr does not do it by default, and how one field of a schema can ask for it so that a list of numbers is used straight out of the buffer. The eleventh chapter of a guide to Dagr.">
+<link rel="icon" href="logo.png" type="image/png">
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<header class="top">
+  <div class="in">
+    <div class="crumbs"><a href="./"><img src="logo.png" alt="Dagr"></a><span>A guide to binary formats, and to Dagr</span><span class="draft">draft</span></div>
+    <p class="badge"><b>11</b> Chapter eleven</p>
+    <h1>Alignment: where exactly the bytes <em>sit</em></h1>
+    <p class="lead">Until now it has not mattered at which address a value lies, only that a reader can find it. For one kind of code it matters a great deal: code that works on thousands of numbers at once. This chapter is about what that code asks for, and how a Dagr schema can promise it for the one list that needs it.</p>
+  </div>
+</header>
+<main>
+
+<h2>What alignment is</h2>
+<p>Memory is a long row of bytes, each with an address: 0, 1, 2 and so on. A value is <em>aligned</em> when its address is a multiple of some number, usually its own size. A four-byte number is aligned at address 8 or 12, and not at 9.</p>
+<p>Processors care for a simple reason. They fetch memory in chunks, and a value that lies across the edge of two chunks takes more work. For a single number on today's common processors the extra work is small. It grows with the size of what is fetched:</p>
+<ul>
+  <li><strong>Vector instructions</strong>, often called SIMD, handle four, eight or sixteen numbers in one step. They load 16, 32 or 64 bytes at once. Their fastest forms require that block to start at a multiple of its size, and fail outright when it does not.</li>
+  <li><strong>Graphics cards</strong> are handed memory by address and offset, and the interfaces that do this state which offsets they accept: multiples of 16, of 256, depending on the use.</li>
+</ul>
+<p>Move the four numbers below along the row and see who is content.</p>
+
+<div class="play" id="ruler">
+  <div class="bar">
+    <label>the four numbers start at address <input type="range" name="start" min="0" max="16" value="5" aria-label="start address"> <b class="at"></b></label>
+  </div>
+  <div class="stage">
+    <div class="mem" role="img" aria-label="48 bytes of memory"></div>
+    <ol class="steps"></ol>
+  </div>
+  <div class="legend"><span><i class="k-number"></i>four 32-bit floats, 16 bytes</span><span>a bar: every 16th address</span></div>
+  <div class="say" aria-live="polite"></div>
+</div>
+
+<p>Data that is not where such code wants it can always be copied to a place that is. For a few numbers nobody would notice. For the cases where alignment matters, a million readings or a model's weights, that copy is the very work one hoped to avoid by reading data in place.</p>
+
+<h2>Dagr aligns nothing unless asked</h2>
+<p><a href="tables.html">Chapter 7</a> showed FlatBuffers and Cap'n Proto putting every value at a multiple of its size, and Dagr's regular layout putting values wherever they fall. That choice keeps Dagr's bytes small, and for single numbers it costs little.</p>
+<p>For the list that will be fed to vector code or a graphics card, a schema can say so, on that field alone:</p>
+
+<pre class="code" data-lang="python">Sensor = Node("Sensor", fields=[
+    "label"    >> t.utf8,
+    "readings" >> t.f32.array >> aligned(16),
+])</pre>
+
+<p>The number is the boundary you need: 8, 16, 32, 64, 128 or 256. Below is that node. Choose a boundary and watch where the readings land. Each row of the picture is 16 addresses, so a boundary is easy to see.</p>
+
+<div class="play" id="aligned">
+  <div class="bar">
+    <label>label <input type="text" class="short" name="label" value="kitchen" maxlength="40" aria-label="label"></label>
+    <label>readings <input type="range" name="count" min="1" max="12" value="5" aria-label="number of readings"> <b class="n"></b></label>
+  </div>
+  <div class="bar">
+    <span>aligned to:</span><span data-pick="n"></span>
+  </div>
+  <div class="bar">
+    <span>bytes in front of the buffer:</span><span data-pick="offset"></span>
+  </div>
+  <div class="stage"><div class="mem" role="group" aria-label="the bytes of the buffer, 16 to a row"></div></div>
+  <div class="legend"><span><i class="k-number"></i>readings</span><span><i class="k-frame"></i>padding, framing</span><span><i class="k-text"></i>text</span><span><i class="k-pointer"></i>pointers</span><span><i class="k-shape"></i>table</span><span>a bar: a boundary</span><span>dashed: the first reading</span><span>striped: not ours</span></div>
+  <div class="say" aria-live="polite"></div>
+</div>
+
+<p>Nothing about the list itself changed. It is still a count followed by plain four-byte numbers, and a reader that knows nothing about alignment reads it as before. All that was added is <span class="key k-frame">padding</span>, in two places:</p>
+<ul>
+  <li><strong>After the readings</strong>, so that the list ends at the right distance from the end of the buffer.</li>
+  <li><strong>At the very front</strong>, after the framing, so that the buffer's whole length is a multiple of the boundary.</li>
+</ul>
+<p>Dagr writes a buffer from its end, so every position is fixed by its distance from the end. Make that distance a multiple of 16 and the length a multiple of 16, and the position from the front is a multiple of 16 too.</p>
+
+<h3>What the padding costs</h3>
+<p>Try 64 with three readings. The padding outweighs the data. A boundary of <em>N</em> can cost up to nearly <em>N</em> bytes at each of the two places, whatever the size of the list. For a list of a hundred thousand numbers that is nothing. For a list of three it is absurd, which is why this is a decision for each field and not a property of the format.</p>
+
+<h2>The half that the format cannot promise</h2>
+<p>A format decides where bytes are <em>within a buffer</em>. It has no say in where the buffer is placed in memory. So the promise comes in two halves, and only together do they make an aligned address:</p>
+<ul>
+  <li><strong>Dagr's half:</strong> the first reading is a multiple of <em>N</em> bytes from the start of the buffer.</li>
+  <li><strong>Your half:</strong> the buffer starts at an address that is a multiple of <em>N</em>.</li>
+</ul>
+<p>Your half is usually easy. A file mapped into memory by the operating system starts on a page boundary, and a page is thousands of bytes, a multiple of every boundary Dagr offers. Memory allocators can be asked for an aligned block. The case that goes wrong is a buffer copied to wherever was convenient.</p>
+
+<h3>A buffer inside something else</h3>
+<p>Often a buffer is not alone. It arrives behind a few bytes of someone else's framing: a message length, a protocol's header. The receiver aligns the whole message, and the Dagr buffer begins a few bytes in. Every list in it is then off by exactly those bytes.</p>
+<p>Set "bytes in front of the buffer" to 5 or 12 in the panel. The writer can be told how many bytes will precede the buffer, and it shifts its padding so that the readings are aligned <em>where they will actually be</em>. The bytes on the wire differ only in padding. A reader is not told and does not need to be.</p>
+
+<h2>What you get for it</h2>
+<p>The generated code can hand you the list as it lies in the buffer: an address and a count, with no element decoded and nothing copied. That is what vector code and graphics interfaces take.</p>
+<ul>
+  <li><strong>On a processor</strong>, the list can be read by vector instructions directly, in their aligned forms.</li>
+  <li><strong>On a graphics card</strong>, the usual way is to hand over the whole mapped file once and name each list by its offset in it. An offset that is a multiple of the right number is exactly what those interfaces ask for.</li>
+</ul>
+<p>Two cautions belong here. On machines where the graphics card has its own memory, "no copy" means no copy on the processor's side: the data still travels to the card. And the memory must stay mapped for as long as anything is reading it.</p>
+
+<h2>The limits</h2>
+<ul>
+  <li><strong>Only regular and frozen nodes.</strong> In a packed node the request is ignored, because packed data is sized by its values and has no fixed places.</li>
+  <li><strong>Only lists of plain numbers, text, and bytes.</strong> A list of nodes or of optional values has no single block to align.</li>
+  <li><strong>Not in a DataSink's records</strong>, which are always packed. And the allowance for bytes in front of the buffer does not yet extend to a graph that has a header.</li>
+  <li><strong>The numbers are little-endian.</strong> Every common processor and graphics card today is too.</li>
+</ul>
+<p>When a list is not aligned, nothing is lost but the last step: a plain list of numbers is still one block, and the readers copy it out in a single move instead of number by number.</p>
+
+<h2>Next to the others</h2>
+<table>
+  <tr><th></th><th>what is aligned</th><th>to what</th></tr>
+  <tr><td>Protocol Buffers</td><td>nothing</td><td></td></tr>
+  <tr><td>FlatBuffers</td><td>every value</td><td>its own size; more on request</td></tr>
+  <tr><td>Cap'n Proto</td><td>every value</td><td>its own size, in 8-byte words</td></tr>
+  <tr><td>Apache Arrow</td><td>every column</td><td>8 bytes, 64 recommended</td></tr>
+  <tr><td>Dagr</td><td>the fields that ask</td><td>8 to 256, chosen per field</td></tr>
+</table>
+<p>Arrow deserves its own sentence. If your data is tables of numbers for analysis, Arrow is the format that whole field has agreed on, and it is built around exactly this. Dagr's aligned fields are for data that is mostly a graph of records and has, somewhere in it, a few large blocks of numbers that should not be copied.</p>
+<p>The exact rules, with worked examples for every case, are in <a href="https://codeberg.org/mzaks/dagr/src/branch/main/spec/12-memory-aligned-fields.md">the specification</a>.</p>
+
+<div class="note">
+  <p><strong>What these panels are.</strong></p>
+  <ul>
+    <li><strong>The first is a picture</strong> of the rule, not a measurement. Which instructions tolerate which addresses differs between processors.</li>
+    <li><strong>The second computes real Dagr bytes in your browser</strong>, checked against Dagr's reference writer for every boundary and many lengths and offsets: identical. The check also confirms the claim itself, that the first reading lands on its boundary.</li>
+    <li><strong>Addresses start at zero</strong> in the picture, as if the memory began exactly on a boundary. That is "your half" from above.</li>
+  </ul>
+</div>
+
+<h2>Try it</h2>
+<ol>
+  <li>In the first panel, find every start address at which a single float is aligned and the block of four is not.</li>
+  <li>In the second panel, with no alignment, change the label's length by one letter at a time. What happens to the address of the first reading?</li>
+  <li>Now choose 16 and do the same. What moves, and what stays?</li>
+  <li>Choose 32 and go from five readings to nine. When does the buffer grow, and by how much?</li>
+  <li>Set 5 bytes in front. The first reading's position within the buffer is no longer a multiple of 16. Why is that right?</li>
+</ol>
+
+<h2>What comes next</h2>
+<p>Every chapter so far was about bytes that are written once and read afterwards. Chapter 12, the last and not written yet, is about memory that two programs look at <em>at the same time</em>, while one of them is still changing it. Dagr's name for that is a SharedBuffer.</p>
+
+<nav class="chapters" data-here="align.html" aria-label="Chapters"></nav>
+</main>
+
+<script src="guide.js"></script>
+<script src="align.js"></script>
+<script>
+function hexOf(byte) { return (byte < 16 ? "0" : "") + byte.toString(16); }
+
+// Four floats somewhere in a row of memory.
+(function () {
+  var root = document.getElementById("ruler"), mem = root.querySelector(".mem"), steps = root.querySelector(".steps"), say = root.querySelector(".say");
+  var input = root.querySelector("[name=start]");
+  function show() {
+    var start = +input.value, html = "";
+    root.querySelector(".at").textContent = start;
+    for (var a = 0; a < 48; a++) {
+      var inside = a >= start && a < start + 16;
+      html += '<span class="' + (inside ? "k-number" : "empty") + (a % 16 == 0 ? " edge" : "") + (inside && (a - start) % 4 == 0 ? " first" : "") + '">' + a + "</span>";
+    }
+    mem.innerHTML = html;
+    var four = start % 4 == 0, sixteen = start % 16 == 0;
+    steps.innerHTML =
+      '<li class="' + (four ? "ok" : "no") + '">Reading one float at a time: each starts at ' + [0, 4, 8, 12].map(function (d) { return start + d; }).join(", ") + ". " +
+        (four ? "All multiples of 4. Every processor is content." : "Not multiples of 4. Common processors manage, at a small cost. Strict ones refuse.") + "</li>" +
+      '<li class="' + (sixteen ? "ok" : "no") + '">Loading all four at once, 16 bytes from address ' + start + ": " +
+        (sixteen ? "a multiple of 16. The fastest form of the instruction can be used." : "not a multiple of 16. The aligned form of the instruction would fail. Use a slower form, or copy the data first.") + "</li>";
+    say.textContent = "Address " + start + " is " + (sixteen ? "a multiple of 16." : four ? "a multiple of 4 and not of 16." : "a multiple of neither 4 nor 16.");
+  }
+  input.addEventListener("input", show); show();
+})();
+
+// The real bytes: a list asked to sit on a boundary.
+(function () {
+  var root = document.getElementById("aligned"), mem = root.querySelector(".mem"), say = root.querySelector(".say");
+  var state = { n: "16", offset: "0" };
+  function show() {
+    var count = +root.querySelector("[name=count]").value, n = +state.n, offset = +state.offset, readings = [];
+    for (var i = 0; i < count; i++) readings.push(20 + i / 2);
+    root.querySelector(".n").textContent = count;
+    var out = Align.sensor({ label: root.querySelector("[name=label]").value, readings: readings, n: n, offset: offset });
+    mem.textContent = "";
+    for (var a = 0; a < offset; a++) {
+      var s = document.createElement("span");
+      s.className = "other" + (n && a % n == 0 ? " edge" : ""); s.textContent = "··"; s.title = "address " + a + ": a byte of whatever carries the buffer";
+      mem.appendChild(s);
+    }
+    out.bytes.forEach(function (byte, at) {
+      var r = out.regions.filter(function (x) { return at >= x.start && at < x.stop; })[0], address = offset + at;
+      var b = document.createElement("button");
+      b.type = "button"; b.textContent = hexOf(byte);
+      b.className = "k-" + r.kind + (n && address % n == 0 ? " edge" : "") + (at == out.base ? " to" : "");
+      b.setAttribute("aria-label", "address " + address + ", " + hexOf(byte) + ", " + r.text);
+      ["mouseenter", "focus", "click"].forEach(function (e) {
+        b.addEventListener(e, function () {
+          Array.prototype.forEach.call(mem.querySelectorAll("button"), function (o, i) { o.classList.toggle("on", i >= r.start && i < r.stop); });
+          say.textContent = "address " + address + (offset ? " (byte " + at + " of the buffer)" : "") + " = " + hexOf(byte) + ": " + r.text + ".";
+        });
+      });
+      mem.appendChild(b);
+    });
+    var padding = 0, address = offset + out.base;
+    out.regions.forEach(function (r) { if (r.role == "pad" || r.role == "finpad") padding += r.stop - r.start; });
+    say.textContent = "The first reading is at address " + address +
+      (n ? " = " + address / n + " × " + n + "." : ", which is " + (address % 4 == 0 ? "a multiple of 4 by luck." : "not even a multiple of 4.")) +
+      " The buffer is " + plural(out.bytes.length, "byte") + (n ? ", " + padding + " of them padding" : "") +
+      (offset && n ? ". Within the buffer the first reading is at byte " + out.base + "." : ".");
+  }
+  [["n", [["0", "nothing"], ["8", "8"], ["16", "16"], ["32", "32"], ["64", "64"]]], ["offset", [["0", "none"], ["5", "5"], ["12", "12"]]]].forEach(function (pick) {
+    var into = root.querySelector("[data-pick=" + pick[0] + "]");
+    pick[1].forEach(function (item) {
+      var b = document.createElement("button");
+      b.type = "button"; b.textContent = item[1]; b.style.margin = "0 6px 4px 0"; b.setAttribute("aria-pressed", item[0] == state[pick[0]]);
+      b.addEventListener("click", function () {
+        state[pick[0]] = item[0];
+        into.querySelectorAll("button").forEach(function (o) { o.setAttribute("aria-pressed", o == b); });
+        show();
+      });
+      into.appendChild(b);
+    });
+  });
+  root.addEventListener("input", show); show();
+})();
+</script>
+</body>
+</html>

@@ -29,6 +29,9 @@ the `docs` folder of `main`). No build step for the pages themselves.
 - `sink.html` writes and reads a DataSink stream, plain and doubly linked (`docs/sink.js`,
   schema in `tools/events_schema.py`). `python3 tools/check_sink.py` compares the bytes and
   both readers with the reference implementation, every truncation included.
+- `align.html` writes a regular node whose list of floats is asked onto a boundary
+  (`docs/align.js`, schema in `tools/sensor_schema.py`). `python3 tools/check_align.py` compares
+  it with the reference writer for every boundary, with and without bytes in front.
 - From `flavours.html` on, the bytes on a page are written by Dagr's reference writer and
   explained by `dagr explain`. `tools/build_flavours.py` produces `docs/data/flavours.js`
   from `tools/team_schema.py`; the result is committed, so readers and Pages need neither

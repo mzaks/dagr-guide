@@ -229,3 +229,16 @@ svg.graph circle.out { fill: none; stroke-dasharray: 4 4; }
 .play .steps li.no::before { content: "\2717"; }
 .play .steps li.no { border-color: var(--text); font-weight: 600; }
 .play .steps li[tabindex] { cursor: default; }
+
+/* Chapter 11: memory drawn 16 addresses to a row, so that boundaries line up. */
+.mem { display: grid; grid-template-columns: repeat(16, minmax(0, 1fr)); gap: 2px; max-width: 560px;
+       font: 0.62rem/1 "IBM Plex Mono", ui-monospace, Menlo, monospace; }
+.mem > * { box-sizing: border-box; min-width: 0; padding: 6px 0; text-align: center; border-radius: 3px; border: 1.5px solid transparent;
+           font: inherit; color: var(--text); overflow: hidden; }
+.mem .empty { background: transparent; border-color: var(--line); opacity: 0.7; }
+.mem .other { background: repeating-linear-gradient(135deg, var(--k-frame) 0 3px, transparent 3px 6px); }
+.mem .edge { box-shadow: inset 3px 0 0 var(--text); }
+.mem .first { font-weight: 700; }
+.mem button.on { border-color: var(--text); font-weight: 700; }
+.mem button.to { outline: 2px dashed var(--text); outline-offset: 0; }
+.play input[type=range] { vertical-align: middle; width: 9em; max-width: 100%; }

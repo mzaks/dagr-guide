@@ -14,7 +14,7 @@ var CHAPTERS = [
   ["Data without a fixed shape, next to CBOR", "values.html"],
   ["Headers, and a token you can trust", "token.html"],
   ["DataSink: data that keeps arriving", "sink.html"],
-  ["Alignment: SIMD and the GPU", null],
+  ["Alignment: where exactly the bytes sit", "align.html"],
   ["SharedBuffer: memory two programs share", null]
 ];
 (function () {
