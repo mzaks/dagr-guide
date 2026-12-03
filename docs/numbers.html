@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Numbers and text</title>
-<meta name="description" content="How a binary format writes a whole number and a piece of text: fixed width, LEB128, ZigZag, V62 and UTF-8, each with a panel that shows the bytes and their bits. The second chapter of a guide to Dagr.">
+<meta name="description" content="How a binary format writes a whole number, a number with a fraction and a piece of text: fixed width, LEB128, ZigZag, V62, floating point and UTF-8, each with a panel that shows the bytes and their bits. The second chapter of a guide to Dagr.">
 <link rel="icon" href="logo.png" type="image/png">
 <link rel="stylesheet" href="guide.css">
 </head>
@@ -14,7 +14,7 @@
     <div class="crumbs"><a href="./"><img src="logo.png" alt="Dagr"></a><span>A guide to binary formats, and to Dagr</span><span class="draft">draft</span></div>
     <p class="badge"><b>2</b> Chapter two</p>
     <h1>Numbers and <em>text</em></h1>
-    <p class="lead">Every binary format is built from two small decisions made over and over: how to write a whole number, and how to write a piece of text. This chapter shows the usual answers, bit by bit, and the less usual one that Dagr uses for its pointers.</p>
+    <p class="lead">Every binary format is built from two small decisions made over and over: how to write a number, and how to write a piece of text. This chapter shows the usual answers, bit by bit, and two less usual ones: the number Dagr uses for its pointers, and what it does with numbers that have a fraction.</p>
   </div>
 </header>
 <main>
@@ -134,6 +134,51 @@
 </table>
 <p>"The layouts built for fast access" and "the layouts built for size" are the subject of <a href="flavours.html">chapter 5</a>, where you can watch the same number change its encoding as the layout changes.</p>
 
+<h2>Numbers with a fraction</h2>
+<p>Everything above was about whole numbers. A temperature of 21.5 or a price of 0.1 needs another kind of number, and nearly every processor and language agrees on one: the floating-point number of the IEEE 754 standard. It comes in two usual sizes, 32 bits and 64 bits, which Dagr calls <code>f32</code> and <code>f64</code>.</p>
+<p>A floating-point number is scientific notation in base two. Its bits are three fields:</p>
+<ul>
+  <li><strong>a sign</strong>, one bit;</li>
+  <li><strong>an exponent</strong>, which says how large the number is, as a power of two;</li>
+  <li><strong>a fraction</strong>, the digits of the number, in binary.</li>
+</ul>
+<p>Type a number below. The first row is the number as a processor holds it.</p>
+
+<div class="play" id="float">
+  <div class="bar">
+    <label>number <input type="text" name="n" value="21.5" aria-label="the number to write"></label>
+    <label>as <select name="w" aria-label="width"><option value="4" selected>f32</option><option value="8">f64</option></select></label>
+  </div>
+  <div class="stage">
+    <h3 class="cap" data-cap="ieee"></h3>
+    <div class="bytes" data-of="ieee"></div>
+    <h3 class="cap" data-cap="packed" style="margin-top:18px"></h3>
+    <div class="bytes" data-of="packed"></div>
+  </div>
+  <div class="legend"><span><i class="k-pointer"></i>sign</span><span><i class="k-size"></i>exponent</span><span><i style="background:var(--pay)"></i>fraction, or the value</span><span><i style="background:var(--ctl)"></i>a byte that says which short form</span></div>
+  <div class="say" aria-live="polite"></div>
+</div>
+
+<ul>
+  <li><strong>Most decimal fractions are not exact.</strong> Type <code>0.1</code>. One tenth has no finite form in base two, just as one third has none in base ten, so the nearest number that does fit is stored. The panel shows which one. With 64 bits the nearest number is much nearer.</li>
+  <li><strong>The bits have no leading zeros to drop.</strong> A small whole number such as 5 is mostly zero bytes. The number 5.0 is not: its exponent and fraction fill the high bits. LEB128 would gain nothing here.</li>
+  <li><strong>There are special values</strong>: two zeros (try <code>-0</code>), two infinities (<code>inf</code>, <code>-inf</code>) and "not a number" (<code>nan</code>), which is what dividing zero by zero gives.</li>
+</ul>
+
+<h3>How Dagr writes one</h3>
+<p>Where a layout is built for fast access, a float is simply its four or eight bytes, lowest first, as in the first row. A processor can use them as they are, and a list of them is one plain block.</p>
+<p>Where a layout is built for size, Dagr looks for something shorter. The second row of the panel shows the result. The rule is strict: a shorter form is used only if it gives back <em>exactly</em> the same number, bit for bit. Nothing is ever rounded.</p>
+<table>
+  <tr><th>if the number is</th><th>it is written as</th><th>try</th></tr>
+  <tr><td>zero, an infinity, or not a number</td><td>one byte</td><td><code>0</code>, <code>inf</code></td></tr>
+  <tr><td>a whole number that is not too large</td><td>that whole number: ZigZag, then LEB128</td><td><code>21</code>, <code>-300</code></td></tr>
+  <tr><td>exactly a 16-bit float</td><td>those two bytes</td><td><code>21.5</code>, <code>0.25</code></td></tr>
+  <tr><td>an <code>f64</code> that is exactly a 32-bit float</td><td>those four bytes</td><td><code>100000.5</code> as <code>f64</code></td></tr>
+  <tr><td>anything else</td><td>its own bytes, unchanged</td><td><code>0.1</code>, <code>21.37</code></td></tr>
+</table>
+<p>The short forms cost one extra byte to say which of them was used. The last row costs nothing extra: there the field's label already says "plain bytes follow", a mechanism <a href="packed.html">chapter 6</a> explains. So a float in a packed node is never longer than its plain form, and often shorter.</p>
+<p>How often depends on the data. Measurements are usually untidy and take the last row. Numbers that people chose tend to be tidy: a price of 5, a volume of 0.5, a setting left at 0. Dagr also has the 16-bit float as a type of its own, <code>f16</code>, for data such as the weights of a machine-learning model where two bytes are enough.</p>
+
 <h2>Text</h2>
 <p>Text is a list of characters, and each character is a number: its Unicode code point. <code>A</code> is 65, <code>é</code> is 233, <code>ᛞ</code> (the rune Dagr is named after) is 5854, and <code>🙂</code> is 128,578. So writing text is the same problem again, a list of numbers that are mostly small and occasionally large, and the answer almost everyone has settled on is <strong>UTF-8</strong>.</p>
 <p>UTF-8 is a variable-length scheme of one to four bytes, and it says the length first, as V62 does. The top bits of the first byte tell how many bytes the character has. Every following byte starts with <span class="key ctl">10</span>, which no first byte ever does.</p>
@@ -162,6 +207,8 @@
   <li>In the first panel, write 1843 as a <code>u8</code>. What should a format do when a number does not fit the width its schema promised?</li>
   <li>Find the smallest number that LEB128 writes in three bytes, and the smallest that V62 writes in four. Which comes first?</li>
   <li>Find a number where V62 is exactly twice the size of LEB128. Then find one where it is smaller.</li>
+  <li>In the float panel, find a number between 1 and 2 that takes three bytes in a packed node as an <code>f32</code>, and one that takes four.</li>
+  <li>Type <code>16777217</code> as an <code>f32</code>. What is stored, and why can a float not hold every whole number its size suggests?</li>
   <li>Type a family emoji such as <code>👨‍👩‍👧</code> into the text panel. How many characters does the panel count, and how many did you type?</li>
 </ol>
 
@@ -172,7 +219,41 @@
 </main>
 
 <script src="guide.js"></script>
+<script src="floats.js"></script>
 <script>
+// A number with a fraction: its IEEE 754 bits, and what a packed node writes.
+(function () {
+  var root = document.getElementById("float"), say = root.querySelector(".say");
+  function parse(text) {
+    text = text.trim().toLowerCase();
+    if (text == "nan") return NaN;
+    if (/^[+-]?inf(inity)?$/.test(text)) return text[0] == "-" ? -Infinity : Infinity;
+    return /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/.test(text) ? Number(text) : null;
+  }
+  function spell(v) { return Object.is(v, -0) ? "-0" : String(v); }
+  function show() {
+    var typed = parse(root.querySelector("[name=n]").value), width = +root.querySelector("[name=w]").value;
+    if (typed === null) { say.textContent = "Type a number such as 21.5, -0.001 or 6e23, or nan, inf, -inf."; return; }
+    var v = width == 4 ? Math.fround(typed) : typed, expBits = width == 4 ? 8 : 11, bits = width * 8;
+    // Shown highest byte first, so that sign, exponent and fraction read left to right.
+    drawBytes(root.querySelector("[data-of=ieee]"), Floats.raw(v, width).reverse(), function (at, bit) {
+      var n = at * 8 + (7 - bit);
+      return n == 0 ? "sgn" : n <= expBits ? "exp" : "";
+    });
+    var p = Floats.packed(v, width), out = p.raw ? p.payload : [p.code].concat(p.payload);
+    drawBytes(root.querySelector("[data-of=packed]"), out, function (at) { return !p.raw && at == 0 ? "ctl" : ""; });
+    root.querySelector("[data-cap=ieee]").textContent = "As the processor holds it: " + bits + " bits, shown highest byte first";
+    root.querySelector("[data-cap=packed]").textContent = "In a packed Dagr node: " + plural(out.length, "byte");
+    // Exact when the stored number, written out in full, has no more digits than its short spelling.
+    function digits(text) { return text.replace(/e.*$/, "").replace(/[-.]/g, "").replace(/^0+/, "").replace(/0+$/, ""); }
+    var exact = !isFinite(typed) || Object.is(v, typed) && digits(v.toPrecision(60)) == digits(String(v));
+    var full = isFinite(v) && width == 8 ? v.toPrecision(25).replace(/(\.\d*?)0+($|e)/, "$1$2") : spell(v);
+    say.textContent = (exact ? spell(v) + " is stored exactly." : "Stored: " + full + ", the nearest " + bits + "-bit number to " + spell(typed) + ".") +
+      " Packed: " + p.says + ". " + (out.length < width ? plural(width - out.length, "byte") + " saved." : "Nothing saved, nothing lost.");
+  }
+  root.addEventListener("input", show); show();
+})();
+
 // A number of a fixed width: its bytes, and which of them are only zeros.
 (function () {
   var root = document.getElementById("fixed"), say = root.querySelector(".say");

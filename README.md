@@ -32,6 +32,9 @@ the `docs` folder of `main`). No build step for the pages themselves.
 - `align.html` writes a regular node whose list of floats is asked onto a boundary
   (`docs/align.js`, schema in `tools/sensor_schema.py`). `python3 tools/check_align.py` compares
   it with the reference writer for every boundary, with and without bytes in front.
+- The floats panel of `numbers.html` uses `docs/floats.js`, Dagr's packed float forms;
+  `python3 tools/check_floats.py` compares them with the reference writer (schema
+  `tools/floats_schema.py`).
 - `shared.html` changes a SharedBuffer region in place (`docs/shared.js`). Field positions come
   from Dagr's own layout via `python3 tools/build_shared.py` (schema `tools/status_schema.py`);
   `python3 tools/check_shared.py` reads the page's bytes back with Dagr's reference reader. Its

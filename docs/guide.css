@@ -249,3 +249,7 @@ svg.graph circle.out { fill: none; stroke-dasharray: 4 4; }
 .play .steps li.now::before { content: "\25B6"; font-size: 0.7em; top: 9px; }
 .play .split .steps { margin-top: 0; }
 .play .split + h3.cap { margin-top: 16px; }
+
+/* Chapter 2: the three fields of a floating-point number. */
+.byte .bits i.sgn { background: var(--k-pointer); font-weight: 700; }
+.byte .bits i.exp { background: var(--k-size); }
