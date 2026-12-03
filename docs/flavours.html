@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>One graph, four layouts</title>
+<meta name="description" content="Dagr can write the same data in four layouts: regular, frozen, packed, and frozen and packed. A panel shows one small graph in each, byte by byte, with what every byte is for. The fifth chapter of a guide to Dagr.">
+<link rel="icon" href="logo.png" type="image/png">
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<header class="top">
+  <div class="in">
+    <div class="crumbs"><a href="./"><img src="logo.png" alt="Dagr"></a><span>A guide to binary formats, and to Dagr</span><span class="draft">draft</span></div>
+    <p class="badge"><b>5</b> Chapter five</p>
+    <h1>One graph, <em>four layouts</em></h1>
+    <p class="lead">Small, quick to read, free to change later: a binary format can be very good at two of these and has to pay for the third. Dagr does not choose for you. It has four layouts, you pick one for each type in your schema, and this chapter lets you see what each choice does to the bytes.</p>
+  </div>
+</header>
+<main>
+
+<h2>The sample</h2>
+<p>We need some data small enough to read byte by byte. Here is a team and its people, written in Dagr's schema language, which is plain Python:</p>
+<pre><code data-lang="python">Node("Team", fields=[
+    "name"    >> t.utf8 >> required,
+    "founded" >> t.u16,
+    "lead"    >> t.ref("Person"),
+    "members" >> t.ref("Person").array,
+])
+Node("Person", fields=[
+    "name"  >> t.utf8 >> required,
+    "age"   >> t.u8,
+    "score" >> t.u32,
+])</code></pre>
+<p>A field is optional unless it says <code>required</code>. A <code>Node</code> also takes two switches, <code>packed=True</code> and <code>frozen=True</code>. Neither, one, the other, or both: those are the four layouts. The fields stay the same, the code you write against them stays nearly the same, and the bytes change completely.</p>
+
+<h2>Two switches, four layouts</h2>
+<p>It is easier to think of two questions than of four layouts, because each switch answers one question and leaves the other alone.</p>
+<ul>
+  <li><strong><code>packed</code> decides where a node's children are.</strong> Off, a child is somewhere else in the buffer and the parent holds a pointer to it. On, the child is written inside the parent.</li>
+  <li><strong><code>frozen</code> decides how a reader tells the fields apart.</strong> Off, the bytes say which field is which, so the list of fields may grow. On, the reader goes by position alone, so the list of fields may never change.</li>
+</ul>
+<p>Put the two side by side and you get a square. Everything else about a layout follows from where it stands in it.</p>
+<table class="square">
+  <tr><td></td><th scope="col">not frozen<br>the bytes say which field is which</th><th scope="col">frozen<br>fields go by position alone</th></tr>
+  <tr><th scope="row">not packed<br>children by pointer</th>
+      <td><b>regular</b>A table per node says where each field is.</td>
+      <td><b>frozen</b>Presence bits, then slots in schema order.</td></tr>
+  <tr><th scope="row">packed<br>children inside</th>
+      <td><b>packed</b>A tag in front of each value.</td>
+      <td><b>frozen + packed</b>Presence bits, then values in schema order.</td></tr>
+</table>
+<p>The row tells you about sharing and access. In the top row a node can be pointed at twice, or point back at its own ancestor, and a reader can go straight to a field. In the bottom row a node is one unbroken run of bytes, nothing is shared, and a reader walks through the fields in order. The column tells you about change and overhead. In the left column the schema can grow and the bytes carry tables or tags to make that possible. In the right column they carry almost nothing extra, and the schema is fixed for good.</p>
+
+<h2>See it</h2>
+<p>The panel has the same square. Pick a set of data, then a layout. Every cell is one byte of the result, coloured by what it is for. Point at a byte, or tab to it, to read what it means. Where a byte points at another place in the buffer, that place gets a dashed outline.</p>
+
+<div class="play" id="layouts">
+  <div class="bar">
+    <span>data:</span>
+    <span class="samples"></span>
+  </div>
+  <div class="sizes" role="group" aria-label="layout"></div>
+  <div class="stage split">
+    <div class="hex" role="group" aria-label="the bytes of the buffer"></div>
+    <pre class="what"></pre>
+  </div>
+  <div class="legend"></div>
+  <div class="say" aria-live="polite"></div>
+</div>
+
+<p>The bytes come from Dagr's reference writer, and the explanations from <code>dagr explain</code>, a tool that walks a buffer and accounts for every byte. Nothing in the panel is drawn by hand. Three kinds of byte are your data: <span class="key k-number">numbers</span>, <span class="key k-text">text</span>, and nothing else. The other colours are what the format adds so that a reader can find its way.</p>
+
+<h2>Regular: a table of contents for every node</h2>
+<p>Select <strong>regular</strong>. A regular node starts with a reference to a <span class="key k-shape">vtable</span>, a small table with one entry per field that says where in the node that field is, or that it is absent. The fields follow, each in a slot of fixed width. Text and lists do not fit in a slot, so the slot holds a <span class="key k-pointer">pointer</span> to them, a V62 as in <a href="numbers.html">chapter 2</a>.</p>
+<ul>
+  <li><strong>Any field is one hop away.</strong> To read <code>members</code> the reader looks up entry 3 in the vtable and goes there. It never looks at the fields in between.</li>
+  <li><strong>The schema can grow.</strong> A new field is a new entry at the end of the vtable. An old reader does not look that far; a new reader of old data finds the entry missing and treats the field as absent.</li>
+  <li><strong>Nodes are reached by pointer, so they can be shared.</strong> With the first set of data, Ada is the lead and also a member. She is in the buffer once, and two pointers lead to her. A pointer can also lead back to a node that contains it, which is what makes cycles possible.</li>
+  <li><strong>Vtables are shared too.</strong> Choose "most fields left out": the two people have the same fields present, so they use one vtable. In a list of ten thousand similar nodes the table is paid for once.</li>
+  <li><strong>It is the largest of the four.</strong> The tables and pointers are bytes that are not your data, and numbers sit in fixed-width slots.</li>
+</ul>
+<p>This is the layout to start with when you do not know yet what your data will need. If you know FlatBuffers, it will look familiar; chapter 7 compares the two.</p>
+
+<h2>Frozen: positions agreed in advance</h2>
+<p>Select <strong>frozen</strong>. The vtable is gone. In its place is one <span class="key k-shape">presence byte</span> with a bit for each optional field, and then the slots of the fields that are present, in schema order. Reader and writer both know the schema, so both can work out where everything is.</p>
+<ul>
+  <li><strong>It is as direct to read as regular</strong>, with less in the buffer. Pointers and sharing work the same way: Ada is still stored once.</li>
+  <li><strong>The schema can never change.</strong> This is the price, and it is absolute. Positions are computed from the list of fields, so adding, removing or reordering one makes old data unreadable. Frozen has no compatibility at all.</li>
+</ul>
+<p>Use it for types that are finished by nature: a point is <code>x</code>, <code>y</code>, <code>z</code>, a colour is four numbers. Do not use it for anything a product manager can have an opinion about.</p>
+
+<h2>Packed: labels, and nothing fixed</h2>
+<p>Select <strong>packed</strong>. Now there are no tables and no pointers. A node is its <span class="key k-size">length</span>, then for each field that is present a short <span class="key k-shape">tag</span> saying which field comes next, then the value. A child node is not pointed at. It is written right there, inside its parent.</p>
+<ul>
+  <li><strong>Numbers shrink.</strong> Find Ada's score. In the regular layout it was four bytes, because the schema says <code>u32</code>. Here it is two, a LEB128. A packed number is written whichever way is shorter, and one bit of the tag tells the reader which way that was.</li>
+  <li><strong>The schema can grow</strong>, as with regular. A reader that meets a tag it does not know can step over the value.</li>
+  <li><strong>Reading a field means walking to it.</strong> There is no table to consult. To find <code>members</code> the reader passes over every field before it. For small nodes read from start to end that costs nothing extra; for picking one field out of a large node it does.</li>
+  <li><strong>Nothing is shared, and nothing can cycle.</strong> Look at the first set of data again: Ada is in the buffer twice, once as the lead and once as a member, because there is no pointer to say "the same one". With that data packed is barely smaller than regular. A node that must be shared, or must point back at an ancestor, cannot be packed.</li>
+  <li><strong>One length covers a whole subtree.</strong> A packed node with everything under it is a single run of bytes with no pointers out of it, so it can be skipped, copied or hashed as one piece.</li>
+</ul>
+<p>This is the layout for messages and records: data shaped like a tree, written once, read through. It is the closest of the four to Protocol Buffers, and chapter 6 puts them side by side.</p>
+
+<h2>Frozen and packed: only the data</h2>
+<p>Select <strong>frozen + packed</strong>. The tags are gone as well. What is left is the length, a <span class="key k-shape">presence byte</span>, a second byte with a bit per number saying how each was written, and then the values in schema order.</p>
+<ul>
+  <li><strong>It has the least overhead when most fields are present.</strong> Choose "large numbers, longer list" and compare the bars.</li>
+  <li><strong>It is not always the smallest.</strong> Choose "most fields left out": plain packed wins, because it pays nothing at all for an absent field, while this layout always pays its two bytes of bits.</li>
+  <li><strong>It has both prices.</strong> The schema can never change, as with frozen. Nothing is shared and fields are read in order, as with packed.</li>
+</ul>
+
+<h2>Back to the square</h2>
+<p>Go through the panel once more by rows and then by columns. Down a column, the tables and pointers disappear and the numbers shrink. Along a row, the labels disappear. With "a shared person", the top row stores Ada once and the bottom row twice, whichever column you are in.</p>
+<p>We have left speed out of this chapter on purpose. How fast each layout reads and writes depends on the language, the data and how you read it, and the measurements change as the generators improve. They are kept, with the code that produces them, in <a href="https://codeberg.org/mzaks/dagr/src/branch/main/benchmarks">the repository's benchmarks</a>.</p>
+
+<h2>Mixing them</h2>
+<p>The layout is chosen for each type, so one graph can use several. Select <strong>mixed</strong> in the panel: <code>Team</code> is regular and <code>Person</code> is frozen and packed.</p>
+<pre><code data-lang="python">Node("Team", fields=[...])                               # may grow, read by field
+Node("Person", fields=[...], frozen=True, packed=True)   # small, fixed, many of them</code></pre>
+<p>The team keeps its vtable, so it can gain fields and any of them is one hop away. Each person is a compact run of bytes. And because the team reaches its people by pointer, Ada is shared again.</p>
+<p>There is one rule to know. <strong>Packed spreads downwards.</strong> A packed node contains its children, so everything below a packed node is written packed whatever its own type says. A regular node may hold packed ones, as here. The other way round, the inner node quietly loses its table. So the question to ask of a type is not only "what does it need?" but "what will it sit inside?".</p>
+
+<div class="note">
+  <p><strong>What this chapter did not show.</strong></p>
+  <ul>
+    <li><strong>These buffers are tiny.</strong> In 40 bytes a single length or tag is a visible share. The proportions shift in real data, usually in favour of the layouts with tables, whose fixed costs are shared.</li>
+    <li><strong>Size is not speed.</strong> A smaller buffer can be slower to read, and the other way round.</li>
+    <li><strong>The sample has no cycle.</strong> Building and writing a graph that loops is its own subject, in chapter 4.</li>
+  </ul>
+</div>
+
+<h2>Try it</h2>
+<ol>
+  <li>With the first set of data, order the five layouts by size before you look. Then explain why frozen beats packed there.</li>
+  <li>In the regular layout, point at the pointer for <code>lead</code> and at the first entry of <code>members</code>. Where do they lead?</li>
+  <li>Find the number 1815 in every layout. In which is it four bytes, and in which two?</li>
+  <li>Count the bytes that are not numbers or text in the packed layout of "most fields left out". What is each one for, and could a format do without it?</li>
+</ol>
+
+<h2>What comes next</h2>
+<p>Chapter 6 takes the packed layout and sets it beside Protocol Buffers, which made this style of encoding common, and chapter 7 does the same for regular and FlatBuffers. Neither is written yet. <a href="numbers.html">Chapter 2</a> is, and explains the LEB128 and V62 numbers you just met in the panel.</p>
+
+<nav class="chapters" data-here="flavours.html" aria-label="Chapters"></nav>
+</main>
+
+<script src="guide.js"></script>
+<script src="data/flavours.js"></script>
+<script>
+// The sample in every layout: bytes from Dagr's writer, their meaning from
+// `dagr explain` (tools/build_flavours.py writes both into data/flavours.js).
+(function () {
+  var root = document.getElementById("layouts"), say = root.querySelector(".say");
+  var hex = root.querySelector(".hex"), sizes = root.querySelector(".sizes");
+  var data = window.DAGR_FLAVOURS;
+  var FLAVOURS = [["regular", "regular"], ["frozen", "frozen"], ["packed", "packed"],
+                  ["frozen_packed", "frozen + packed"], ["mixed", "mixed: regular Team, frozen + packed Person"]];
+  var SAMPLES = [["shared", "a shared person"], ["sparse", "most fields left out"], ["big", "large numbers, longer list"]];
+  var KINDS = [["number", "numbers"], ["text", "text"], ["size", "lengths and counts"],
+               ["pointer", "pointers"], ["shape", "tables, tags, presence bits"], ["frame", "framing"]];
+  var flavour = "regular", sample = "shared";
+
+  // What a record of the explanation is about.
+  function kindOf(record) {
+    var d = record.description;
+    return /^Framing/.test(d) ? "frame" : /^VTable|^Packed tag|bitset/.test(d) ? "shape"
+         : /pointer|^Array entry/.test(d) ? "pointer" : /length|count|^Array header/.test(d) ? "size"
+         : /^Field [^—]*\(utf8\)/.test(d) ? "text" : "number";
+  }
+  // For each byte of a buffer: the records that cover it, the first one deciding its colour.
+  function layout(entry) {
+    var n = entry.hex.length / 2, cells = [];
+    for (var i = 0; i < n; i++) cells.push({ hex: entry.hex.substr(i * 2, 2), records: [] });
+    entry.records.forEach(function (r) { for (var i = r.start; i < r.stop; i++) cells[i].records.push(r); });
+    cells.forEach(function (c) { c.kind = c.records.length ? kindOf(c.records[0]) : "frame"; });
+    return cells;
+  }
+  function counts(cells) {
+    var by = {};
+    cells.forEach(function (c) { by[c.kind] = (by[c.kind] || 0) + 1; });
+    return by;
+  }
+
+  function pick(at, cells) {
+    var cell = cells[at], buttons = hex.children, own = cell.records[0];
+    for (var i = 0; i < buttons.length; i++) {
+      buttons[i].classList.toggle("on", !!own && i >= own.start && i < own.stop);
+      buttons[i].classList.remove("to");
+    }
+    var lines = cell.records.map(function (r, k) {
+      var target = /abs pos (\d+)/.exec(r.value);
+      if (target && k == 0 && /pointer|Array entry|VTable reference/.test(r.description) && buttons[+target[1]])
+        buttons[+target[1]].classList.add("to");
+      return "<b>" + r.description.replace(/</g, "&lt;") + "</b>: " + r.value.replace(/</g, "&lt;");
+    });
+    // (A byte two nodes use, a shared vtable, is explained once per node: say so once.)
+    var seen = {}, unique = lines.filter(function (l) { var s = l.replace(/@\d+/g, ""); return seen[s] ? false : (seen[s] = true); });
+    say.innerHTML = "byte " + at + " = " + cell.hex + ". " + unique.join("<br>") +
+      (cell.records.length > unique.length ? "<br>(used by " + cell.records.length + " nodes)" : "");
+  }
+
+  function show() {
+    var entry = data.flavours[flavour][sample], cells = layout(entry);
+    // The bars: every layout's size for this data, split by what the bytes are.
+    var most = 0, all = FLAVOURS.map(function (f) {
+      var c = layout(data.flavours[f[0]][sample]); most = Math.max(most, c.length); return c;
+    });
+    sizes.textContent = "";
+    function axis(html, top) {
+      var e = document.createElement("span");
+      e.className = "ax" + (top ? " top" : ""); e.innerHTML = html; sizes.appendChild(e);
+    }
+    function cell(i) {
+      var f = FLAVOURS[i], b = document.createElement("button"), by = counts(all[i]), track = "";
+      KINDS.forEach(function (k) {
+        if (by[k[0]]) track += '<i class="k-' + k[0] + '" style="width:' + 100 * by[k[0]] / most + '%"></i>';
+      });
+      b.type = "button"; b.setAttribute("aria-pressed", f[0] == flavour);
+      if (f[0] == "mixed") b.className = "wide";
+      b.innerHTML = "<span>" + f[1] + '</span><span class="n">' + all[i].length +
+                    ' bytes</span><span class="track">' + track + "</span>";
+      b.addEventListener("click", function () { flavour = f[0]; show(); });
+      sizes.appendChild(b);
+    }
+    // (The square of the two switches, and under it the mix.)
+    axis(""); axis("<b>not frozen</b>", true); axis("<b>frozen</b>", true);
+    axis("<b>not packed</b>"); cell(0); cell(1);
+    axis("<b>packed</b>"); cell(2); cell(3);
+    axis("<b>a mix</b>"); cell(4);
+    hex.textContent = "";
+    cells.forEach(function (c, at) {
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "k-" + c.kind; b.textContent = c.hex;
+      b.setAttribute("aria-label", "byte " + at + ", " + c.hex + (c.records[0] ? ", " + c.records[0].description : ""));
+      b.addEventListener("mouseenter", function () { pick(at, cells); });
+      b.addEventListener("focus", function () { pick(at, cells); });
+      b.addEventListener("click", function () { pick(at, cells); });
+      hex.appendChild(b);
+    });
+    root.querySelector(".what").textContent = data.samples[sample].text;
+    var by = counts(cells), yours = (by.number || 0) + (by.text || 0);
+    root.querySelector(".legend").innerHTML = KINDS.map(function (k) {
+      return '<span><i class="k-' + k[0] + '"></i>' + k[1] + ": " + (by[k[0]] || 0) + "</span>";
+    }).join("");
+    say.textContent = data.samples[sample].says + " " + cells.length + " bytes in this layout: " + yours +
+      " are your numbers and text, " + (cells.length - yours) + " are structure. Point at a byte.";
+  }
+
+  var samples = root.querySelector(".samples");
+  SAMPLES.forEach(function (s) {
+    var b = document.createElement("button");
+    b.type = "button"; b.textContent = s[1]; b.style.marginRight = "6px";
+    b.addEventListener("click", function () {
+      sample = s[0];
+      samples.querySelectorAll("button").forEach(function (o) { o.setAttribute("aria-pressed", o == b); });
+      show();
+    });
+    b.setAttribute("aria-pressed", s[0] == sample);
+    samples.appendChild(b);
+  });
+  show();
+})();
+</script>
+</body>
+</html>

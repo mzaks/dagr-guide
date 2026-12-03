@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Numbers and text</title>
+<meta name="description" content="How a binary format writes a whole number and a piece of text: fixed width, LEB128, ZigZag, V62 and UTF-8, each with a panel that shows the bytes and their bits. The second chapter of a guide to Dagr.">
+<link rel="icon" href="logo.png" type="image/png">
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<header class="top">
+  <div class="in">
+    <div class="crumbs"><a href="./"><img src="logo.png" alt="Dagr"></a><span>A guide to binary formats, and to Dagr</span><span class="draft">draft</span></div>
+    <p class="badge"><b>2</b> Chapter two</p>
+    <h1>Numbers and <em>text</em></h1>
+    <p class="lead">Every binary format is built from two small decisions made over and over: how to write a whole number, and how to write a piece of text. This chapter shows the usual answers, bit by bit, and the less usual one that Dagr uses for its pointers.</p>
+  </div>
+</header>
+<main>
+
+<h2>A number of a fixed width</h2>
+<p>The simplest way to write a number is to decide in advance how many bytes it gets. A <code>u8</code> is one byte and holds 0 to 255. A <code>u16</code> is two, a <code>u32</code> four, a <code>u64</code> eight. The reader needs no instructions: it knows the width, takes that many bytes, and has the number.</p>
+<p>There is one choice left, the order of the bytes. Nearly every processor in use today keeps the lowest byte first, which is called <strong>little-endian</strong>, and so do Dagr and most recent formats. Network protocols traditionally send the highest byte first.</p>
+
+<div class="play" id="fixed">
+  <div class="bar">
+    <label>number <input type="text" name="n" value="1843" inputmode="numeric" aria-label="the number to write"></label>
+    <label>as <select name="w" aria-label="width"><option value="1">u8</option><option value="2">u16</option><option value="4">u32</option><option value="8" selected>u64</option></select></label>
+    <label><input type="checkbox" name="big"> highest byte first</label>
+  </div>
+  <div class="stage"><div class="bytes"></div></div>
+  <div class="say" aria-live="polite"></div>
+</div>
+
+<ul>
+  <li><strong>Reading is as cheap as it gets.</strong> One load from memory, no decisions.</li>
+  <li><strong>A position can be computed.</strong> If every element of a list is four bytes, element 1000 is at byte 4000. That is what makes an array you can index.</li>
+  <li><strong>Small numbers waste space.</strong> Most numbers in real data are small: counts, ages, lengths, ids that started at 1. In a <code>u64</code>, the number 5 is one useful byte and seven zeros. Try it above.</li>
+</ul>
+
+<h2>A number as long as it needs to be</h2>
+<p>The other way is to let the number say how long it is. The best-known scheme is <strong>LEB128</strong>, the "varint" of Protocol Buffers, WebAssembly and DWARF. It cuts the number into groups of seven bits, lowest group first, and puts each group in a byte. The eighth bit of each byte is not part of the number. It is a signal to the reader: <span class="key ctl">1</span> means another byte follows, <span class="key ctl">0</span> means this is the last.</p>
+
+<div class="play" id="leb">
+  <div class="bar">
+    <label>number <input type="text" name="n" value="300" inputmode="numeric" aria-label="the number to write"></label>
+    <label><input type="checkbox" name="zz"> ZigZag first</label>
+    <button type="button" data-n="127">127</button>
+    <button type="button" data-n="128">128</button>
+    <button type="button" data-n="-1">-1</button>
+  </div>
+  <div class="stage"><div class="bytes"></div></div>
+  <div class="say" aria-live="polite"></div>
+</div>
+
+<p>Numbers up to 127 take one byte, up to 16,383 two, and so on. The price is paid by the reader, which cannot know where the number ends without looking at every byte of it:</p>
+<pre><code data-lang="python">def read_leb(buf, at):
+    value, shift = 0, 0
+    while True:
+        byte = buf[at]
+        value |= (byte & 0x7F) << shift
+        at, shift = at + 1, shift + 7
+        if byte < 0x80:              # top bit clear: the last byte
+            return value, at</code></pre>
+<p>That loop is short, but it has a branch per byte that depends on the data, and processors are slow at exactly that when the lengths vary.</p>
+
+<h3>Negative numbers: ZigZag</h3>
+<p>Put <code>-1</code> in the panel. A negative number in a computer has all its high bits set, so the scheme that drops leading zeros finds none to drop, and the smallest negative number becomes the longest thing you can write: ten bytes.</p>
+<p><strong>ZigZag</strong> is the usual repair. Before writing, fold the number line so that small numbers of either sign come first: 0, -1, 1, -2, 2 become 0, 1, 2, 3, 4. Tick the box and <code>-1</code> is one byte again. The reader unfolds after reading.</p>
+
+<h2>V62: say the length first</h2>
+<p>LEB128 spreads the length over every byte of the number. Dagr's pointers use a different scheme, which it calls <strong>V62</strong>, that says the length once, at the start.</p>
+<p>A V62 is 1, 2, 4 or 8 bytes. The two lowest bits of the first byte are a code for which, and all the remaining bits are the number.</p>
+<table>
+  <tr><th>code</th><th>bytes</th><th>bits for the number</th><th>largest number</th></tr>
+  <tr><td><code>00</code></td><td>1</td><td>6</td><td>63</td></tr>
+  <tr><td><code>01</code></td><td>2</td><td>14</td><td>16,383</td></tr>
+  <tr><td><code>10</code></td><td>4</td><td>30</td><td>1,073,741,823</td></tr>
+  <tr><td><code>11</code></td><td>8</td><td>62</td><td>about 4.6 billion billion</td></tr>
+</table>
+<p>The name is the last row: 62 bits is all a V62 can carry. To write one, shift the number left by two, put the code in the gap, and store the result as an ordinary little-endian integer of that width. Reading is the same in reverse, and there is no loop:</p>
+<pre><code data-lang="python">def read_v62(buf, at):
+    width = 1 << (buf[at] & 3)       # 1, 2, 4 or 8, from two bits
+    word = int.from_bytes(buf[at:at + width], "little")
+    return word >> 2, at + width</code></pre>
+
+<p>Here are the three schemes side by side. Below the bytes, the chart shows how many bytes LEB128 and V62 each need as the number grows; the dotted line is the number you typed.</p>
+
+<div class="play" id="v62">
+  <div class="bar">
+    <label>number <input type="text" name="n" value="1843" inputmode="numeric" aria-label="the number to write"></label>
+    <button type="button" data-n="63">63</button>
+    <button type="button" data-n="64">64</button>
+    <button type="button" data-n="16383">16,383</button>
+    <button type="button" data-n="16384">16,384</button>
+    <button type="button" data-n="2^30">2^30</button>
+    <button type="button" data-n="2^61">2^61</button>
+  </div>
+  <div class="stage">
+    <div class="row"><span><b>fixed u64</b>always 8 bytes</span><div class="bytes" data-as="fixed"></div></div>
+    <div class="row"><span><b>LEB128</b>a bit in every byte</span><div class="bytes" data-as="leb"></div></div>
+    <div class="row"><span><b>V62</b>two bits in the first</span><div class="bytes" data-as="v62"></div></div>
+    <svg class="plot" viewBox="0 0 700 210" role="img" aria-label="Bytes needed by LEB128 and by V62 against the size of the number in bits"></svg>
+  </div>
+  <div class="say" aria-live="polite"></div>
+</div>
+
+<p>The bits are drawn highest first inside each byte, so the V62 code sits at the right-hand end of the first byte. What the panel shows:</p>
+<ul>
+  <li><strong>For small numbers the two are nearly the same.</strong> V62 has one bit less in its first byte, so 64 to 127 cost it a second byte.</li>
+  <li><strong>V62 has no sizes of 3, 5, 6 or 7 bytes.</strong> A number that needs 15 bits takes four bytes where LEB128 takes three. In the middle of the range V62 is the larger one, sometimes by a lot: try <code>2^30</code>.</li>
+  <li><strong>At the top V62 wins again.</strong> LEB128 spends a bit in every byte, so a large number costs it nine or ten bytes. V62 stops at eight.</li>
+  <li><strong>V62 cannot write everything.</strong> A number of 2<sup>62</sup> or more does not fit. For a distance inside a buffer that is no limit in practice. For arbitrary 64-bit values it would be, and Dagr does not use V62 for those.</li>
+</ul>
+
+<h3>Why bother, then?</h3>
+<p>If V62 is often a little larger, what does it buy? Three things, and all three matter for a pointer more than for an ordinary value.</p>
+<ul>
+  <li><strong>One look, one load.</strong> Two bits give the whole length. The widths are the widths a processor reads natively, so the rest is a single load and a shift. Following a chain of pointers through a buffer does this constantly.</li>
+  <li><strong>It can be skipped without being read.</strong> A reader that wants the field after this one needs only the first byte to step over it.</li>
+  <li><strong>It can be written wider than it needs to be.</strong> A V62 holding 5 is normally one byte, but it is just as valid as four bytes with code <code>10</code>. So a writer can leave a slot of a known width, carry on, and fill the number in later. That is how Dagr writes a graph with a cycle in it, where a node must point at something that has not been placed yet. Chapter 4 comes back to this.</li>
+</ul>
+<p>If you have met the variable-length integers of QUIC, this is the same family: two bits, four widths, 62 bits. QUIC keeps the two bits at the top of the first byte because it is big-endian; Dagr keeps them at the bottom because it is little-endian.</p>
+<p>A pointer that can go backwards as well as forwards is a V62 holding a ZigZag number, the same fold as above.</p>
+
+<h2>Which one, where</h2>
+<p>None of the three is the right answer everywhere, so Dagr uses all of them, each where its strength counts.</p>
+<table>
+  <tr><th>scheme</th><th>good at</th><th>Dagr uses it for</th></tr>
+  <tr><td>fixed width</td><td>being read in place, being indexed</td><td>numbers in the layouts built for fast access, and arrays of numbers</td></tr>
+  <tr><td>LEB128</td><td>being small</td><td>lengths, counts, labels, and numbers in the layouts built for size</td></tr>
+  <tr><td>V62</td><td>being followed and being filled in later</td><td>pointers from one part of a buffer to another</td></tr>
+</table>
+<p>"The layouts built for fast access" and "the layouts built for size" are the subject of <a href="flavours.html">chapter 5</a>, where you can watch the same number change its encoding as the layout changes.</p>
+
+<h2>Text</h2>
+<p>Text is a list of characters, and each character is a number: its Unicode code point. <code>A</code> is 65, <code>é</code> is 233, <code>ᛞ</code> (the rune Dagr is named after) is 5854, and <code>🙂</code> is 128,578. So writing text is the same problem again, a list of numbers that are mostly small and occasionally large, and the answer almost everyone has settled on is <strong>UTF-8</strong>.</p>
+<p>UTF-8 is a variable-length scheme of one to four bytes, and it says the length first, as V62 does. The top bits of the first byte tell how many bytes the character has. Every following byte starts with <span class="key ctl">10</span>, which no first byte ever does.</p>
+
+<div class="play" id="utf8">
+  <div class="bar">
+    <label>text <input type="text" name="t" value="Dagr ᛞ é 🙂" aria-label="the text to write"></label>
+  </div>
+  <div class="stage"></div>
+  <div class="say" aria-live="polite"></div>
+</div>
+
+<ul>
+  <li><strong>Plain English text is one byte a character</strong>, and is byte for byte the same as ASCII.</li>
+  <li><strong>You can start reading anywhere.</strong> A byte beginning with <code>10</code> is the middle of a character, so a reader dropped at a random position can find the next start. LEB128 has no such property.</li>
+  <li><strong>The number of bytes is not the number of characters.</strong> The panel counts both. A format has to pick one to store, and storing the byte count is the useful one: it tells the reader how far to jump.</li>
+</ul>
+<p>Dagr writes a piece of text as its length in bytes, as a LEB128, and then the UTF-8 bytes. There is no terminating zero, so text may contain any character, and a reader can step over text it does not care about without looking inside.</p>
+
+<div class="note">
+  <p><strong>What these panels are.</strong> They compute the bytes in your browser, with about thirty lines of JavaScript that follow the same rules as Dagr's writers. They are not Dagr's code. From chapter 5 on, the bytes on the page are written by Dagr itself.</p>
+</div>
+
+<h2>Try it</h2>
+<ol>
+  <li>In the first panel, write 1843 as a <code>u8</code>. What should a format do when a number does not fit the width its schema promised?</li>
+  <li>Find the smallest number that LEB128 writes in three bytes, and the smallest that V62 writes in four. Which comes first?</li>
+  <li>Find a number where V62 is exactly twice the size of LEB128. Then find one where it is smaller.</li>
+  <li>Type a family emoji such as <code>👨‍👩‍👧</code> into the text panel. How many characters does the panel count, and how many did you type?</li>
+</ol>
+
+<h2>What comes next</h2>
+<p>A number and a piece of text are values. A record is several values that belong together, and the question becomes how the reader tells them apart: by a label in front of each, or by a table that says where each one is. That is chapter 3, which is not written yet. <a href="flavours.html">Chapter 5</a> is, and shows what Dagr builds from these parts.</p>
+
+<nav class="chapters" data-here="numbers.html" aria-label="Chapters"></nav>
+</main>
+
+<script src="guide.js"></script>
+<script>
+// A number of a fixed width: its bytes, and which of them are only zeros.
+(function () {
+  var root = document.getElementById("fixed"), say = root.querySelector(".say");
+  var bytes = root.querySelector(".bytes");
+  function show() {
+    var value = Enc.parse(root.querySelector("[name=n]").value);
+    var width = +root.querySelector("[name=w]").value, name = "u" + width * 8;
+    if (value === null) { drawBytes(bytes, null); say.textContent = "That is not a whole number."; return; }
+    var most = (1n << BigInt(width * 8)) - 1n;
+    if (value > most || value < -(most + 1n) / 2n) {
+      drawBytes(bytes, null);
+      say.textContent = value + " does not fit a " + name + ": the largest is " + most + ".";
+      return;
+    }
+    var out = Enc.fixed(value, width), used = out.length;
+    while (used > 1 && out[used - 1] == 0) used--;
+    var big = root.querySelector("[name=big]").checked;
+    if (big) out.reverse();
+    drawBytes(bytes, out, function (at) { return (big ? out.length - 1 - at : at) >= used ? "idle" : ""; });
+    say.textContent = value < 0n
+      ? value + " as " + plural(width, "byte") + ". A negative number is stored as two's complement, so every high bit is 1."
+      : value + " as a " + name + ": " + plural(used, "byte") + " of number, " + plural(width - used, "byte") + " of zeros.";
+  }
+  root.addEventListener("input", show); show();
+})();
+
+// LEB128, with ZigZag in front of it or not.
+(function () {
+  var root = document.getElementById("leb"), say = root.querySelector(".say");
+  var bytes = root.querySelector(".bytes"), input = root.querySelector("[name=n]");
+  function show() {
+    var value = Enc.parse(input.value), zz = root.querySelector("[name=zz]").checked;
+    if (value === null || value > Enc.MAX64 || value < -(1n << 63n)) {
+      drawBytes(bytes, null); say.textContent = "A whole number of at most 64 bits, please."; return;
+    }
+    var written = zz ? Enc.zigzag(value) : value, out = Enc.leb(written);
+    drawBytes(bytes, out, function (at, bit) { return bit == 7 ? "ctl" : ""; });
+    say.textContent = (zz ? value + " folds to " + written + ", which is " : value + " is ") + plural(out.length, "byte") +
+      ". The reader tests " + plural(out.length, "top bit") + " to find the end." +
+      (value < 0n && !zz ? " Negative, so all 64 bits are in use. Tick ZigZag." : "");
+  }
+  root.addEventListener("input", show);
+  root.querySelectorAll("button").forEach(function (b) {
+    b.addEventListener("click", function () { input.value = b.dataset.n; show(); });
+  });
+  show();
+})();
+
+// One number three ways, and how the sizes of LEB128 and V62 grow.
+(function () {
+  var root = document.getElementById("v62"), say = root.querySelector(".say");
+  var input = root.querySelector("[name=n]"), plot = root.querySelector("svg");
+  var X0 = 44, X1 = 690, Y0 = 170, DY = 15;
+  function x(bits) { return X0 + (bits - 1) * (X1 - X0) / 63; }
+  function y(bytes) { return Y0 - bytes * DY; }
+  function lebSize(bits) { return Math.ceil(bits / 7); }
+  function v62Size(bits) { return bits <= 6 ? 1 : bits <= 14 ? 2 : bits <= 30 ? 4 : bits <= 62 ? 8 : 0; }
+  function steps(size, last) {
+    var d = "";
+    for (var bits = 1; bits <= last; bits++) {
+      d += (bits == 1 ? "M" : "L") + (x(bits) - 5) + " " + y(size(bits)) + "L" + (x(bits) + 5) + " " + y(size(bits));
+    }
+    return d;
+  }
+  var frame = '<line class="axis" x1="' + X0 + '" y1="' + Y0 + '" x2="' + X1 + '" y2="' + Y0 + '"/>';
+  [2, 4, 6, 8, 10].forEach(function (n) {
+    frame += '<line class="axis" x1="' + X0 + '" y1="' + y(n) + '" x2="' + X1 + '" y2="' + y(n) + '"/>' +
+             '<text x="' + (X0 - 8) + '" y="' + (y(n) + 4) + '" text-anchor="end">' + n + "</text>";
+  });
+  [1, 8, 16, 24, 32, 40, 48, 56, 64].forEach(function (b) {
+    frame += '<text x="' + x(b) + '" y="' + (Y0 + 16) + '" text-anchor="middle">' + b + "</text>";
+  });
+  frame += '<text x="' + X0 + '" y="12">bytes</text><text x="' + X1 + '" y="' + (Y0 + 34) +
+           '" text-anchor="end">bits the number needs</text>' +
+           '<path class="leb" d="' + steps(lebSize, 64) + '"/><path class="v62" d="' + steps(v62Size, 62) + '"/>' +
+           '<text class="l" x="' + (x(64) - 4) + '" y="' + (y(10) - 6) + '" text-anchor="end">LEB128</text>' +
+           '<text class="l" x="' + x(40) + '" y="' + (y(8) - 8) + '" text-anchor="middle">V62 (dashed)</text>';
+  function show() {
+    var value = Enc.parse(input.value);
+    if (value === null || value < 0n || value > Enc.MAX64) {
+      root.querySelectorAll(".bytes").forEach(function (b) { drawBytes(b, null); });
+      plot.innerHTML = frame; say.textContent = "A whole number from 0 up to 64 bits, please."; return;
+    }
+    var fixed = Enc.fixed(value, 8), used = 8;
+    while (used > 1 && fixed[used - 1] == 0) used--;
+    var leb = Enc.leb(value), v62 = Enc.v62(value), bits = Enc.bits(value);
+    drawBytes(root.querySelector("[data-as=fixed]"), fixed, function (at) { return at >= used ? "idle" : ""; });
+    drawBytes(root.querySelector("[data-as=leb]"), leb, function (at, bit) { return bit == 7 ? "ctl" : ""; });
+    drawBytes(root.querySelector("[data-as=v62]"), v62, function (at, bit) { return at == 0 && bit < 2 ? "ctl" : ""; });
+    plot.innerHTML = frame + '<line class="now" x1="' + x(bits) + '" y1="' + y(10.5) + '" x2="' + x(bits) + '" y2="' + Y0 + '"/>';
+    say.textContent = value + " needs " + plural(bits, "bit") + ". LEB128: " + plural(leb.length, "byte") + ". V62: " +
+      (v62 ? plural(v62.length, "byte") + (v62.length < leb.length ? ", the smaller." : v62.length > leb.length ? ", the larger." : ", the same.")
+           : "does not fit, 62 bits is its limit.");
+  }
+  input.addEventListener("input", show);
+  root.querySelectorAll("button").forEach(function (b) {
+    b.addEventListener("click", function () { input.value = b.dataset.n; show(); });
+  });
+  show();
+})();
+
+// Text as UTF-8: each character over its bytes.
+(function () {
+  var root = document.getElementById("utf8"), say = root.querySelector(".say");
+  var stage = root.querySelector(".stage"), input = root.querySelector("[name=t]");
+  var utf8 = new TextEncoder();
+  function kind(at, bit, byte) {
+    if (byte < 0x80) return bit == 7 ? "ctl" : "";
+    if (byte < 0xC0) return bit >= 6 ? "ctl" : "";
+    var ones = byte >= 0xF0 ? 4 : byte >= 0xE0 ? 3 : 2;
+    return bit >= 7 - ones ? "ctl" : "";
+  }
+  function show() {
+    stage.textContent = "";
+    var chars = 0, total = 0;
+    for (var ch of input.value) {
+      var out = Array.from(utf8.encode(ch)), box = document.createElement("span"), row = document.createElement("span");
+      box.className = "glyph"; row.className = "bytes";
+      var face = document.createElement("b");
+      face.textContent = ch == " " ? "␠" : ch;
+      box.appendChild(face); box.appendChild(row); drawBytes(row, out, kind); stage.appendChild(box);
+      chars++; total += out.length;
+    }
+    say.textContent = plural(chars, "character") + ", " + plural(total, "byte") +
+      ". Dagr would write " + plural(Enc.leb(BigInt(total)).length + total, "byte") + ": the length, then the text.";
+  }
+  input.addEventListener("input", show); show();
+})();
+</script>
+</body>
+</html>

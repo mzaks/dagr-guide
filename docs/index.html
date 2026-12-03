@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A guide to binary formats, and to Dagr</title>
+<meta name="description" content="How binary data formats work, from single numbers to graphs, streams and shared memory, with panels you can play with. Built around Dagr, a format for data graphs.">
+<link rel="icon" href="logo.png" type="image/png">
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<header class="top">
+  <div class="in">
+    <div class="crumbs"><a href="https://codeberg.org/mzaks/dagr"><img src="logo.png" alt="Dagr"></a><span>Dagr</span><span class="draft">draft</span></div>
+    <p class="badge">The guide</p>
+    <h1>Binary formats, <em>byte by byte</em></h1>
+    <p class="lead">How programs write data down so that other programs can read it: numbers, text, records, graphs, streams and shared memory. Each chapter has panels you can push around, and where the bytes on the page are real, they were written by Dagr.</p>
+  </div>
+</header>
+<main>
+<h2>What this is</h2>
+<p><a href="https://codeberg.org/mzaks/dagr">Dagr</a> is a binary format for graphs of data, with code generators for ten languages. This guide explains the ideas such a format is built from, and then what Dagr does with them and why. You do not need to have looked inside a binary format before. If you can read a short Python function, you can read all of it.</p>
+<p>It is a draft, and it is being written out of order. The two chapters below were written first because everything else leans on them.</p>
+<nav class="chapters" aria-label="Chapters" style="margin-top:30px"></nav>
+</main>
+<script src="guide.js"></script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+# dagr-guide
+
+A guide to binary formats and to [Dagr](https://codeberg.org/mzaks/dagr), with interactive
+panels. Plain HTML, CSS and JavaScript in `docs/`, served as it is by GitHub Pages (source:
+the `docs` folder of `main`). No build step for the pages themselves.
+
+    python3 -m http.server -d docs      # then open http://localhost:8000
+
+## Where the bytes come from
+
+- Chapters on foundations (`numbers.html`) compute their bytes in the browser. The encoders
+  are in `docs/guide.js` (`Enc`) and agree with Dagr's Python writer.
+- From `flavours.html` on, the bytes on a page are written by Dagr's reference writer and
+  explained by `dagr explain`. `tools/build_flavours.py` produces `docs/data/flavours.js`
+  from `tools/team_schema.py`; the result is committed, so readers and Pages need neither
+  Dagr nor cargo.
+
+      python3 tools/build_flavours.py --dagr ~/dev/RethinkingDagr
+
+## Adding a chapter
+
+Add the file to `docs/`, and its name to `CHAPTERS` in `docs/guide.js`: the list at the foot
+of every page is drawn from there.
