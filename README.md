@@ -10,6 +10,9 @@ the `docs` folder of `main`). No build step for the pages themselves.
 
 - Chapters on foundations (`numbers.html`) compute their bytes in the browser. The encoders
   are in `docs/guide.js` (`Enc`) and agree with Dagr's Python writer.
+- `records.html` writes one record as JSON, CBOR, Protocol Buffers and FlatBuffers in the
+  browser (`docs/formats.js`). `node tools/check_formats.js` compares those bytes with
+  `flatc`, `protoc` and `cbor2` (set `PYTHON` to an interpreter that has cbor2).
 - From `flavours.html` on, the bytes on a page are written by Dagr's reference writer and
   explained by `dagr explain`. `tools/build_flavours.py` produces `docs/data/flavours.js`
   from `tools/team_schema.py`; the result is committed, so readers and Pages need neither

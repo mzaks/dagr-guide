@@ -178,3 +178,18 @@ nav.chapters li { display: flex; gap: 10px; align-items: baseline; margin: 0;
 nav.chapters li span { font: 700 0.8rem "IBM Plex Mono", ui-monospace, Menlo, monospace;
                        min-width: 2em; color: var(--muted); }
 nav.chapters li.here { color: var(--text); font-weight: 700; }
+
+/* Chapter 3: a list of formats to pick from, bytes a reader skips, and
+   what an old reader makes of new bytes. */
+.sizes.list { grid-template-columns: minmax(0, 1fr); }
+.hex button.dim { opacity: 0.28; }
+input[type=text].short { width: 7.5em; }
+.cards { display: grid; gap: 12px; padding: 14px; }
+.card { border: 1.5px solid var(--text); border-radius: 8px; padding: 10px 12px; }
+.card h4 { margin: 0 0 8px; font: 700 0.86rem/1.3 system-ui, sans-serif; }
+.card .hex { margin-bottom: 10px; font-size: 0.72rem; }
+.card .hex span { border-radius: 3px; padding: 3px 0; text-align: center; }
+.card p { margin: 0; font: 0.8rem/1.5 "IBM Plex Mono", ui-monospace, Menlo, monospace; }
+.card .ok, .card .wrong { font-weight: 700; padding: 0 4px; border-radius: 3px; }
+.card .ok { background: var(--k-number); }
+.card .wrong { background: var(--k-pointer); text-decoration: underline wavy; }

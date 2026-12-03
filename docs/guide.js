@@ -6,7 +6,7 @@
 var CHAPTERS = [
   ["Why bytes", null],
   ["Numbers and text", "numbers.html"],
-  ["Records: labels or tables", null],
+  ["Records: names, labels, tables", "records.html"],
   ["Graphs, not trees", null],
   ["One graph, four layouts", "flavours.html"],
   ["Packed, next to Protocol Buffers", null],

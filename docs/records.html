@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Records: names, labels, tables</title>
+<meta name="description" content="How a binary format tells the fields of a record apart: by name as JSON and CBOR do, by a numbered label as Protocol Buffers does, by a table of positions as FlatBuffers does, or by position alone. With one record you can edit and see in all of them. The third chapter of a guide to Dagr.">
+<link rel="icon" href="logo.png" type="image/png">
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<header class="top">
+  <div class="in">
+    <div class="crumbs"><a href="./"><img src="logo.png" alt="Dagr"></a><span>A guide to binary formats, and to Dagr</span><span class="draft">draft</span></div>
+    <p class="badge"><b>3</b> Chapter three</p>
+    <h1>Records: names, labels, <em>tables</em></h1>
+    <p class="lead">A record is a few values that belong together. Writing the values is the easy part. The hard part is the reader's question: which of these bytes is the age? There are four well-worn answers, and the differences between binary formats are mostly the differences between them.</p>
+  </div>
+</header>
+<main>
+
+<h2>One record</h2>
+<p>Here is a person: a name, an age, a score. The name is always there. The other two may be missing.</p>
+<pre><code data-lang="python">Person:
+    name:  text
+    age:   a number from 0 to 255, optional
+    score: a number up to about four billion, optional</code></pre>
+<p><a href="numbers.html">Chapter 2</a> showed how to write each value. Put the three one after another and you have bytes, but not yet a record anyone can read: nothing says where one value ends, which values are present, or which is which.</p>
+
+<h2>Four answers</h2>
+<ul>
+  <li><strong>By name.</strong> Write the name of every field next to its value. JSON does this in text. <strong>CBOR</strong> and MessagePack do it in binary. The data explains itself, and nobody needs a schema.</li>
+  <li><strong>By a numbered label.</strong> Agree on a schema first, in which every field has a number. Write that number, in a byte or two, in front of each value. This is <strong>Protocol Buffers</strong>.</li>
+  <li><strong>By a table.</strong> Put the values in fixed-width slots, and in front of the record a small table that says where each field's slot is. This is <strong>FlatBuffers</strong>.</li>
+  <li><strong>By position.</strong> Write the values in the order the schema lists them and nothing else, apart from a few bits to say which optional ones are missing. This is the oldest answer, a <strong>struct</strong> copied out of memory, and the leanest.</li>
+</ul>
+<p>The panel writes the same person all five ways. Change the values, leave a field out, and pick a format. The colours are the ones this guide uses throughout: your data is <span class="key k-number">numbers</span> and <span class="key k-text">text</span>, and everything else was added by the format.</p>
+
+<div class="play" id="record">
+  <div class="bar">
+    <label>name <input type="text" class="short" name="name" value="Ada" aria-label="name"></label>
+    <label><input type="checkbox" name="has-age" checked aria-label="age is present"> age <input type="text" class="short" name="age" value="36" inputmode="numeric" aria-label="age"></label>
+    <label><input type="checkbox" name="has-score" checked aria-label="score is present"> score <input type="text" class="short" name="score" value="1815" inputmode="numeric" aria-label="score"></label>
+  </div>
+  <div class="sizes list" role="group" aria-label="format"></div>
+  <div class="bar">
+    <span>a reader wants only:</span>
+    <span class="wants"></span>
+  </div>
+  <div class="stage"><div class="hex" role="group" aria-label="the bytes of the record"></div></div>
+  <div class="legend"></div>
+  <div class="say" aria-live="polite"></div>
+</div>
+
+<p>What to look for:</p>
+<ul>
+  <li><strong>Names are expensive.</strong> In JSON and CBOR the word <code>score</code> costs more than the score. In one record that is tolerable. In a million records the same three words are written a million times.</li>
+  <li><strong>CBOR is JSON with the punctuation made efficient.</strong> Quotes, colons and commas become one head byte in front of each thing, and numbers are binary. The names stay.</li>
+  <li><strong>A label is a name shrunk to a number.</strong> Protocol Buffers writes <code>1</code>, <code>2</code>, <code>3</code> where JSON writes <code>name</code>, <code>age</code>, <code>score</code>, and the schema keeps the translation. That is where most of the saving comes from.</li>
+  <li><strong>FlatBuffers is the largest binary form here, on purpose.</strong> It spends bytes on a table, on pointers, and on <span class="key k-frame">padding</span> so that every number sits where a processor likes to read it. It is buying something other than size.</li>
+  <li><strong>The struct has almost nothing but your data.</strong> One byte of presence bits and one length.</li>
+</ul>
+
+<h2>Finding one field</h2>
+<p>Size is one cost. The other is what a reader has to do to get a single field out. Under the list of formats, choose what the reader wants: the bytes it never has to look at fade.</p>
+<ul>
+  <li><strong>By name, the reader compares names.</strong> It reads its way through the record, checking each name against the one it wants. JSON has to read every character on the way. CBOR can at least step over a value using its head byte.</li>
+  <li><strong>By label, the reader walks the labels, all of them.</strong> Ask Protocol Buffers for <code>age</code>: the reader does not stop when it has found it. The format allows fields in any order and allows a field to appear twice, in which case the last one counts, so the only way to be sure is to walk to the end. In practice a Protocol Buffers message is usually decoded whole, into objects, before anything is read from it.</li>
+  <li><strong>By table, the reader makes a few jumps.</strong> Ask FlatBuffers for <code>score</code>: the start of the buffer says where the record is, the record says where its table is, the table says where the score is. The same handful of bytes whether the record has three fields or three hundred. This is what the extra size bought, and it is why such a buffer can be used straight from disk or the network without a decoding step.</li>
+  <li><strong>By position, the reader computes.</strong> It knows the order and the widths. Text and missing fields are the only things that make it look at anything else.</li>
+</ul>
+
+<h2>A year later</h2>
+<p>So far the struct looks like the winner: the smallest, and quick to read. Its weakness shows when the schema changes, which every schema eventually does.</p>
+<p>Suppose version 2 of the program adds an <code>email</code> to the person. New programs write it. Old programs, which know only <code>name</code>, <code>age</code> and <code>score</code>, are still running and will be handed the new bytes. Below, a new writer writes Ada with her email, and an old reader reads the result. Choose where in the schema the new field was added.</p>
+
+<div class="play" id="change">
+  <div class="bar">
+    <span>the new field was added:</span>
+    <button type="button" data-at="end" aria-pressed="true">at the end of the schema</button>
+    <button type="button" data-at="middle" aria-pressed="false">in the middle, after name</button>
+  </div>
+  <div class="cards"></div>
+  <div class="say" aria-live="polite"></div>
+</div>
+
+<ul>
+  <li><strong>By position, a field in the middle breaks everything after it, silently.</strong> The old reader takes the first bytes of the email for the age and the next four for the score. No error is raised, because nothing in the bytes says what they are. Added at the end, it happens to work here, but only because the record is the last thing in the buffer. Inside a list of records, the leftover bytes would be taken for the start of the next one.</li>
+  <li><strong>A table has the same weakness one level up.</strong> The entries of the table are in schema order, so a field added in the middle moves the others to different entries, and the old reader looks in the wrong ones. Added at the end it is safe wherever the record is: the old reader never looks at the entry it does not know. That is why FlatBuffers asks you to add fields only at the end, or to number them yourself.</li>
+  <li><strong>A label does not care.</strong> The number is the field's identity, and it does not change when you move a line in the schema file. The old reader meets label 4, does not know it, and steps over it. Field numbers make this the most forgiving of the three, as long as nobody ever reuses a number.</li>
+  <li><strong>A name does not care either</strong>, for the same reason. A JSON or CBOR reader ignores a name it does not know.</li>
+</ul>
+
+<h2>What each answer pays</h2>
+<table>
+  <tr><th></th><th>by name</th><th>by label</th><th>by table</th><th>by position</th></tr>
+  <tr><td>needs a schema</td><td>no</td><td>yes</td><td>yes</td><td>yes</td></tr>
+  <tr><td>overhead for each field</td><td>its name</td><td>a byte or two</td><td>a table entry, shared</td><td>about a bit</td></tr>
+  <tr><td>getting one field</td><td>walk, compare names</td><td>walk the labels</td><td>a few jumps</td><td>compute</td></tr>
+  <tr><td>adding a field later</td><td>anywhere</td><td>anywhere</td><td>at the end</td><td>not safely</td></tr>
+</table>
+<p>"Shared" in the third row matters more than this panel can show. A thousand records with the same fields present can all point at one table, so its cost is paid once. You will see that happen in <a href="flavours.html">chapter 5</a>.</p>
+<p>No column wins every row, and that is the point of this chapter. A format that picks one answer picks its weaknesses too.</p>
+
+<h2>Where Dagr stands</h2>
+<p>Dagr always has a schema, so it does not write names. For data whose shape is not known in advance there is another way, in chapter 8. Among the other three answers it does not pick. It offers each of them as a layout that you choose for each type:</p>
+<ul>
+  <li><strong>regular</strong> is the table,</li>
+  <li><strong>packed</strong> is the label,</li>
+  <li><strong>frozen</strong>, with or without packed, is position.</li>
+</ul>
+<p>So a type that is finished can go by position, a message that will grow can go by label, and a large record you want to pick single fields out of can have a table, all in one buffer. <a href="flavours.html">Chapter 5</a> shows the three in Dagr's own bytes.</p>
+
+<div class="note">
+  <p><strong>What these panels are.</strong></p>
+  <ul>
+    <li><strong>The bytes are the real formats'.</strong> They are computed in your browser, and the same code is checked against <code>flatc</code>, <code>protoc</code> and the <code>cbor2</code> library: for the records the check tries, the bytes are identical. The "bare struct" is ours, made up for this chapter.</li>
+    <li><strong>Each format is shown in its plainest use.</strong> All of them have options this chapter ignores, and Cap'n Proto, which reads by position and still lets a schema grow at the end, is left for chapter 7.</li>
+    <li><strong>The faded bytes are a count, not a measurement.</strong> Fewer bytes looked at is not the same as faster.</li>
+  </ul>
+</div>
+
+<h2>Try it</h2>
+<ol>
+  <li>Give Ada a score of 5, then of 4,000,000,000. Which formats change size, and by how much?</li>
+  <li>Untick <code>age</code>. What does each format write for a missing field? Which of them writes something?</li>
+  <li>Make the name twelve letters long. In FlatBuffers, watch the padding change as you type. What is each run of padding lining up?</li>
+  <li>In the second panel, the old struct reader gets a wrong age. Work out from the bytes which byte it read, and what that byte really is.</li>
+  <li>Protocol Buffers survives a field added anywhere. Think of a change to the schema that it does not survive.</li>
+</ol>
+
+<h2>What comes next</h2>
+<p>A record with a list of records inside it is a tree, and all four answers extend to trees without much trouble. Real data is often not a tree: two orders refer to the same customer, a person's friend has that person as a friend. Chapter 4, not written yet, is about what happens then. <a href="flavours.html">Chapter 5</a> is written, and is where Dagr's layouts appear in full.</p>
+
+<nav class="chapters" data-here="records.html" aria-label="Chapters"></nav>
+</main>
+
+<script src="guide.js"></script>
+<script src="formats.js"></script>
+<script>
+var KINDS = [["number", "numbers"], ["text", "text"], ["size", "lengths and counts"],
+             ["pointer", "pointers"], ["shape", "names, labels, tables, presence bits"], ["frame", "padding"]];
+function hexOf(byte) { return (byte < 16 ? "0" : "") + byte.toString(16); }
+function countKinds(out) {
+  var by = {};
+  out.regions.forEach(function (r) { by[r.kind] = (by[r.kind] || 0) + r.stop - r.start; });
+  return by;
+}
+
+// One person, five formats: the bytes, what each is, and which of them a
+// reader looks at to get one field.
+(function () {
+  var root = document.getElementById("record"), say = root.querySelector(".say");
+  var hex = root.querySelector(".hex"), list = root.querySelector(".sizes"), wants = root.querySelector(".wants");
+  var FORMATS = [["json", "JSON (text)"], ["cbor", "CBOR"], ["proto", "Protocol Buffers"],
+                 ["flat", "FlatBuffers"], ["struct", "a bare struct"]];
+  var format = "proto", want = "";
+
+  function fields() {
+    function number(name, most) {
+      var v = Enc.parse(root.querySelector("[name=" + name + "]").value);
+      return v === null || v < 0n ? 0 : Number(v > most ? most : v);
+    }
+    return [
+      { name: "name", type: "text", number: 1, required: true, present: true, value: root.querySelector("[name=name]").value },
+      { name: "age", type: "u8", number: 2, present: root.querySelector("[name=has-age]").checked, value: number("age", 255n) },
+      { name: "score", type: "u32", number: 3, present: root.querySelector("[name=has-score]").checked, value: number("score", 4294967295n) }
+    ];
+  }
+  function pick(out, at) {
+    var r = out.regions.filter(function (x) { return at >= x.start && at < x.stop; })[0];
+    var target = /→ byte (\d+)/.exec(r.text);
+    Array.prototype.forEach.call(hex.children, function (b, i) {
+      b.classList.toggle("on", i >= r.start && i < r.stop);
+      b.classList.toggle("to", !!target && i == +target[1]);
+    });
+    say.textContent = "byte " + at + " = " + hexOf(out.bytes[at]) + ": " + r.text + ".";
+  }
+  function show() {
+    var record = fields(), all = FORMATS.map(function (f) { return Formats[f[0]](record); }), most = 0;
+    all.forEach(function (o) { most = Math.max(most, o.bytes.length); });
+    list.textContent = "";
+    FORMATS.forEach(function (f, i) {
+      var b = document.createElement("button"), by = countKinds(all[i]), track = "";
+      KINDS.forEach(function (k) {
+        if (by[k[0]]) track += '<i class="k-' + k[0] + '" style="width:' + 100 * by[k[0]] / most + '%"></i>';
+      });
+      b.type = "button"; b.setAttribute("aria-pressed", f[0] == format);
+      b.innerHTML = "<span>" + f[1] + '</span><span class="n">' + plural(all[i].bytes.length, "byte") +
+                    '</span><span class="track">' + track + "</span>";
+      b.addEventListener("click", function () { format = f[0]; show(); });
+      list.appendChild(b);
+    });
+    var out = all[FORMATS.map(function (f) { return f[0]; }).indexOf(format)];
+    var field = record.filter(function (f) { return f.name == want && f.present; })[0];
+    var seen = field ? Formats.touched(format, out, want) : null, looked = 0;
+    hex.textContent = "";
+    out.bytes.forEach(function (byte, at) {
+      var r = out.regions.filter(function (x) { return at >= x.start && at < x.stop; })[0];
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "k-" + r.kind + (seen && !seen[at] ? " dim" : ""); b.textContent = hexOf(byte);
+      if (seen && seen[at]) looked++;
+      b.setAttribute("aria-label", "byte " + at + ", " + hexOf(byte) + ", " + r.text);
+      ["mouseenter", "focus", "click"].forEach(function (e) { b.addEventListener(e, function () { pick(out, at); }); });
+      hex.appendChild(b);
+    });
+    var by = countKinds(out), yours = (by.number || 0) + (by.text || 0), n = out.bytes.length;
+    root.querySelector(".legend").innerHTML = KINDS.map(function (k) {
+      return '<span><i class="k-' + k[0] + '"></i>' + k[1] + ": " + (by[k[0]] || 0) + "</span>";
+    }).join("");
+    say.textContent = plural(n, "byte") + ": " + yours + " are your numbers and text, " + (n - yours) + " were added by the format." +
+      (seen ? " To read " + want + ", a reader looks at " + looked + " of them." : want ? " There is no " + want + " in this record." : "") +
+      " Point at a byte.";
+  }
+  [["", "nothing in particular"], ["name", "name"], ["age", "age"], ["score", "score"]].forEach(function (w) {
+    var b = document.createElement("button");
+    b.type = "button"; b.textContent = w[1]; b.style.marginRight = "6px"; b.setAttribute("aria-pressed", w[0] == want);
+    b.addEventListener("click", function () {
+      want = w[0];
+      wants.querySelectorAll("button").forEach(function (o) { o.setAttribute("aria-pressed", o == b); });
+      show();
+    });
+    wants.appendChild(b);
+  });
+  root.addEventListener("input", show); show();
+})();
+
+// A new writer, an old reader: Ada with an email the reader has never heard of.
+(function () {
+  var root = document.getElementById("change"), say = root.querySelector(".say"), cards = root.querySelector(".cards");
+  var TRUE = { name: "Ada", age: 36, score: 1815 };
+  var WAYS = [["struct", "readStruct", "By position (the bare struct)"], ["flat", "readFlat", "By table (FlatBuffers)"],
+              ["proto", "readProto", "By label (Protocol Buffers)"]];
+  function field(name) {
+    return { name: name, present: true, required: name == "name",
+             type: { name: "text", email: "text", age: "u8", score: "u32" }[name],
+             number: { name: 1, age: 2, score: 3, email: 4 }[name],
+             value: { name: "Ada", age: 36, score: 1815, email: "ada@example.org" }[name] };
+  }
+  function show(where) {
+    var now = (where == "end" ? ["name", "age", "score", "email"] : ["name", "email", "age", "score"]).map(field);
+    var old = ["name", "age", "score"].map(field), broken = 0;
+    cards.textContent = "";
+    WAYS.forEach(function (w) {
+      var out = Formats[w[0]](now), read = Formats[w[1]](out.bytes, old), card = document.createElement("div"), wrong = 0;
+      var cells = out.bytes.map(function (byte, at) {
+        var r = out.regions.filter(function (x) { return at >= x.start && at < x.stop; })[0];
+        return '<span class="k-' + r.kind + '" title="' + r.text.replace(/"/g, "&quot;") + '">' + hexOf(byte) + "</span>";
+      }).join("");
+      var sees = ["name", "age", "score"].map(function (n) {
+        var v = read.values[n], right = v === TRUE[n];
+        if (!right) wrong++;
+        return n + " = " + '<span class="' + (right ? "ok" : "wrong") + '">' +
+               (v === undefined ? "missing" : String(JSON.stringify(v)).replace(/</g, "&lt;")) + "</span>";
+      }).join(", ");
+      if (wrong) broken++;
+      card.className = "card";
+      card.innerHTML = "<h4>" + w[2] + ", " + plural(out.bytes.length, "byte") + '</h4><div class="hex">' + cells +
+        "</div><p>The old reader sees: " + sees + "." + (read.note ? "<br>(" + read.note.charAt(0).toUpperCase() + read.note.slice(1) + ".)" : "") + "</p>";
+      cards.appendChild(card);
+    });
+    say.textContent = "Ada is really 36, with a score of 1815. " +
+      (broken ? broken + " of the 3 old readers got that wrong, and none of them noticed." : "All 3 old readers got it right.");
+  }
+  root.querySelectorAll("button[data-at]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      root.querySelectorAll("button[data-at]").forEach(function (o) { o.setAttribute("aria-pressed", o == b); });
+      show(b.dataset.at);
+    });
+  });
+  show("end");
+})();
+</script>
+</body>
+</html>
