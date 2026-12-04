@@ -129,7 +129,8 @@
   <li><strong>A sink</strong>, for records that keep arriving (chapters <a href="sink.html">12</a> and <a href="attest.html">13</a>).</li>
   <li><strong>A shared buffer</strong>, for memory that is changed where it lies (<a href="shared.html">chapter 15</a>).</li>
 </ul>
-<p>None of them is the best at everything, and the chapters tried to say where each loses. The next step is to write a schema of your own: the <a href="https://codeberg.org/mzaks/dagr">repository</a> has the tool, the specification and examples in every language Dagr generates.</p>
+<p>None of them is the best at everything, and the chapters tried to say where each loses. For a single message, there are formats that are smaller, formats that read faster, and formats with far more users. What Dagr has that they do not is the three together: one schema for a document, the log of changes to it and the memory two programs share while working on it, checked by the same receipt and opened with the same tools. That combination, more than any one measurement, is the reason to choose it.</p>
+<p>The next step is to write a schema of your own: the <a href="https://codeberg.org/mzaks/dagr">repository</a> has the tool, the specification and examples in every language Dagr generates.</p>
 
 <div class="note">
   <p><strong>What these panels are.</strong></p>

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Change: when the schema has to grow</title>
-<meta name="description" content="Data outlives the program that wrote it. What backward and forward compatibility mean, which changes to a schema are safe, how defaults and prefabs let even a required field be added or retired, and how a generation receipt catches a breaking change before it ships. Next to JSON, Protocol Buffers, FlatBuffers, Cap'n Proto and Avro. The sixteenth chapter of a guide to Dagr.">
+<meta name="description" content="Data outlives the program that wrote it. What backward and forward compatibility mean, which changes to a schema are safe, how defaults and prefabs let even a required field be added or retired, how a generation receipt catches a breaking change before it ships, and why generated code with no dependencies cannot be broken by somebody else's update. Next to JSON, Protocol Buffers, FlatBuffers, Cap'n Proto and Avro. The sixteenth chapter of a guide to Dagr.">
 <link rel="icon" href="logo.png" type="image/png">
 <link rel="stylesheet" href="guide.css">
 </head>
@@ -173,6 +173,17 @@ Node("Paint", fields=[
   <li><strong>Does code that uses the generated library still compile?</strong> Here a field is its name. Findings are graded the way version numbers are: major for what breaks callers, minor for what was added.</li>
 </ul>
 <p>Choose "rename a field": the bytes are identical and the check still asks for a major version, because <code>product.name</code> no longer exists. Choose "insert a field in the middle": every name is still there, and the bytes are ruined. Neither question can stand in for the other.</p>
+
+<h2>The change you did not make: the library</h2>
+<p>So far the schema was the thing that changed. In most formats a second thing changes underneath you, and you did not ask it to: the library.</p>
+<p>The usual arrangement has two parts. A compiler turns the schema into code, and that code calls a runtime library, which your project pulls in as a dependency like any other. The two have to match. Generated code from one version of the compiler can refuse to build, or to run, against another version of the runtime. And the runtime is shared: if two libraries you depend on each need a different version of it, you have a conflict that is not about your data at all. An update that somebody else made can stop code that was working yesterday.</p>
+<p>Dagr's generated code has no dependencies. What <code>dagr build</code> writes into your project is all of it: the code for your types and the small runtime it calls, as source files in your language, using nothing beyond the language's standard library.</p>
+<ul>
+  <li><strong>Nothing is pulled in.</strong> The generated Rust crate has an empty list of dependencies, the Go module requires nothing, the Java needs only the JDK, the C and C++ are headers. There is no package to resolve, so no other package can disagree about its version.</li>
+  <li><strong>Nothing updates on its own.</strong> The code changes when you run the generator again, and at no other time. The receipt records which version of the generator wrote it, and the same schema with the same version gives the same files.</li>
+  <li><strong>The tool is needed only when building.</strong> <code>dagr</code> itself is a Python program. It is not part of what you ship.</li>
+</ul>
+<p>The price is the other side of the same coin. A correction to the runtime does not reach you through an update of a package. It reaches you when you generate again, and the copy in your repository is yours to keep current. One target is an exception: the library Dagr can generate for Python's data tools (<a href="perf.html">chapter 18</a>) is built on Apache Arrow and depends on it.</p>
 
 <h2>Next to the others</h2>
 <ul>
