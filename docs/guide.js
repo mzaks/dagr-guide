@@ -18,7 +18,8 @@ var CHAPTERS = [
   ["DataSink: data that keeps arriving", "sink.html"],
   ["A log that proves its own history", "attest.html"],
   ["Alignment: where exactly the bytes sit", "align.html"],
-  ["SharedBuffer: memory two programs share", "shared.html"]
+  ["SharedBuffer: memory two programs share", "shared.html"],
+  ["Change: when the schema has to grow", "evolve.html"]
 ];
 (function () {
   var nav = document.querySelector("nav.chapters");

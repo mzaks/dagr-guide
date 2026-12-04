@@ -62,7 +62,7 @@
 <p>The price is that records cannot refer to each other. There is no pointer from one event to an earlier one, and so no sharing and no cycles across records. If events belong together, they say so the way rows in a table do, with an id.</p>
 
 <h2>Growing the stream's schema</h2>
-<p>A log outlives the program that started it, so the rules for change matter more here than anywhere.</p>
+<p>A log outlives the program that started it, so the rules for change matter more here than anywhere. <a href="evolve.html">Chapter 16</a> has the whole subject; these are the ones for a stream.</p>
 <ul>
   <li><strong>A new kind of record goes at the end of the list.</strong> A kind is identified by its position in the schema's list, exactly like a field in a packed node. Old readers step over it.</li>
   <li><strong>A new field goes at the end of its record.</strong> Old readers ignore it and keep it, as in chapter 6.</li>

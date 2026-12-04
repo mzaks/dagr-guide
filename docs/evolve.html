@@ -1,0 +1,381 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Change: when the schema has to grow</title>
+<meta name="description" content="Data outlives the program that wrote it. What backward and forward compatibility mean, which changes to a schema are safe, how defaults and prefabs let even a required field be added or retired, and how a generation receipt catches a breaking change before it ships. Next to JSON, Protocol Buffers, FlatBuffers, Cap'n Proto and Avro. The sixteenth chapter of a guide to Dagr.">
+<link rel="icon" href="logo.png" type="image/png">
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<header class="top">
+  <div class="in">
+    <div class="crumbs"><a href="./"><img src="logo.png" alt="Dagr"></a><span>A guide to binary formats, and to Dagr</span><span class="draft">draft</span></div>
+    <p class="badge"><b>16</b> Chapter sixteen</p>
+    <h1>Change: when the schema <em>has to grow</em></h1>
+    <p class="lead">Every chapter so far had one schema, and the writer and the reader agreed on it. That holds on the day a program is first released and seldom after. Data stays in files for years, and programs are replaced one at a time. This last chapter is about changing a schema while data and programs made with the old one are still around.</p>
+  </div>
+</header>
+<main>
+
+<h2>Two directions</h2>
+<p>When a schema changes there are, for a while, two versions of everything. Two questions follow, and they have names that are easy to mix up.</p>
+<ul>
+  <li><strong>Backward compatible: a new program can read old data.</strong> The files on disk, the rows in the database and the messages still in a queue were all written before the change. If the new program cannot read them, they are lost.</li>
+  <li><strong>Forward compatible: an old program can read new data.</strong> A phone that has not been updated talks to a server that has. Ten copies of a service are replaced one after another, and for an hour the old ones receive what the new ones send.</li>
+</ul>
+<p>A change can be fine in one direction and fatal in the other. Most systems need both, because nobody can update every program and every stored byte in the same instant.</p>
+
+<h2>What a field is, to the bytes</h2>
+<p>The earlier chapters already contain the answer to most of this. A field's name is never in the data. What stands for it is its position in the schema: its entry in the vtable of a regular node (<a href="flavours.html">chapter 5</a>), or the number in its tag in a packed node (<a href="packed.html">chapter 6</a>). Three rules follow from that alone.</p>
+<ul>
+  <li><strong>New fields go at the end.</strong> An old reader does not look that far, or steps over what it does not know.</li>
+  <li><strong>A position is never given to another field.</strong> Old data still has the old meaning at that position.</li>
+  <li><strong>A name can change freely</strong>, as far as the bytes are concerned. The programs that use the name are another matter.</li>
+</ul>
+<p>Below is a small schema, a shop's product, and thirteen things one might do to it. For each, the panel shows what both versions write, what each makes of the other's bytes, and what Dagr's own check says about the change.</p>
+
+<div class="play" id="change">
+  <div class="bar">
+    <label>change: <select name="change" aria-label="the change to the schema"></select></label>
+    <label>layout: <select name="layout" aria-label="the layout of the node"><option value="packed">packed</option><option value="regular">regular</option><option value="frozen">frozen</option></select></label>
+  </div>
+  <div class="stage">
+    <div class="versions">
+      <div><h3 class="cap">Version 1</h3><pre class="schema" data-v="old"></pre></div>
+      <div><h3 class="cap">Version 2</h3><pre class="schema" data-v="new"></pre></div>
+    </div>
+    <h3 class="cap">What each version writes</h3>
+    <p class="words" data-bytes="old"></p>
+    <p class="words" data-bytes="new"></p>
+    <h3 class="cap">What each makes of the other's bytes</h3>
+    <ol class="steps" aria-live="polite"></ol>
+    <h3 class="cap">What <code>dagr check</code> says</h3>
+    <pre class="schema" data-v="check"></pre>
+  </div>
+  <div class="say" aria-live="polite"></div>
+</div>
+
+<p>Going through the list gives three groups.</p>
+<ul>
+  <li><strong>Safe:</strong> adding an optional field, adding a required field that has a default, deprecating a field. Renaming is safe for the bytes and breaks the programs that used the old name, which is why the check reports it on a separate line.</li>
+  <li><strong>Loud:</strong> inserting in the middle, a new required field without a default, making an optional field required. A reader fails with an error. That is unpleasant, and someone notices on the first day.</li>
+  <li><strong>Silent:</strong> changing a default, or a field's type. Look at "change a default": both readers return a product, no error anywhere, and the unit is wrong. These are the changes that corrupt data for months before anyone asks why the numbers look odd, and they are the best reason to let a tool check.</li>
+</ul>
+<p>Removing a field is a case of its own. Choose it: both readings are fine, and the check refuses it all the same. The harm would come later, when someone adds a new field and it lands on the freed position, with old data still carrying the old meaning there. The answer is to deprecate the field and leave its position occupied for good.</p>
+
+<h2>Required fields, without the regret</h2>
+<p>Whether a field should be optional or required is an old argument, and both sides are right about something.</p>
+<ul>
+  <li><strong>An optional field is easy to change.</strong> A reader already expects that it may be missing, so it can be added late and dropped again.</li>
+  <li><strong>A required field is pleasant to use.</strong> Code that reads it gets a value, and never has to ask what to do if there is none.</li>
+</ul>
+<p>Protocol Buffers had required fields and took them out again, because a required field could never be removed: every old reader refused data without it. Dagr keeps both kinds. Fields are optional unless the schema says otherwise, and a missing required field is an error the program can handle, not a crash. What lets a required field change after all is a default.</p>
+
+<h3>What a default does</h3>
+<pre class="code" data-lang="python">"unit" >> t.utf8 >> required >> string_val("piece")</pre>
+<ul>
+  <li><strong>When data is read</strong> and the field is not there, the reader returns the default. That is why "add a required field with a default" is safe in the panel: data written before the field existed reads as if it had always carried the default.</li>
+  <li><strong>When data is written</strong> and the value equals the default, the writer leaves the field out, since the reader will put it back. Choose "change a default" in the panel: version 1 writes a product whose unit is "piece", and there are no bytes for it.</li>
+  <li><strong>When a value is built</strong> in a program, a field with a default does not have to be given.</li>
+</ul>
+<p>Two consequences are worth saying out loud, because both are in the panel.</p>
+<ul>
+  <li><strong>A default can never change.</strong> Data that left the field out means "the default as it was then". Change the default and all of that data changes its meaning, silently.</li>
+  <li><strong>Giving a default to an existing required field is not harmless either.</strong> New writers start leaving the field out, and old readers, which know no default, find a required field missing. Choose "give an existing required field a default" and read the forward direction.</li>
+</ul>
+
+<h3>Only for required fields</h3>
+<p>An optional field can have a default too, but it is used only when a value is built. When data is read, a missing optional field stays missing. Otherwise a reader could not tell "nobody set this" from "somebody set it to the default", and for an optional field that difference is the whole point. Protocol Buffers version 3 merged the two, and later had to add a way to tell them apart again.</p>
+
+<h3>Retiring a field</h3>
+<p>A deprecated field keeps its position, and programs can still read it, since old data has to be migrated somehow. New code can no longer set it.</p>
+<p>For an optional field that is all. For a required field there is a catch: old readers insist on finding it. Choose "deprecate a required field" in the panel. The field is given a default at the same moment, and from then on the writer always stores that default, whatever the usual rule about leaving defaults out. Old readers get the value they demand. New code has one field less to think about.</p>
+
+<h2>A default for a whole record</h2>
+<p>Formats that have defaults at all usually have them for numbers and switches. In Dagr every kind of field can have one: text, a list, an enum case, a union. That leaves the hard case, a field that refers to another node. A node is not a value one can write into a schema line.</p>
+<p>For that a node type can declare named, ready-made instances of itself. Dagr calls them prefabs.</p>
+
+<pre class="code" data-lang="python">Node("Color", fields=[
+    "r" >> t.u8 >> required,
+    "g" >> t.u8 >> required,
+    "b" >> t.u8 >> required,
+    "a" >> t.u8 >> required,
+], frozen=True) >> {
+    "black": {"r": int_val(0),   "g": int_val(0),   "b": int_val(0),   "a": int_val(255)},
+    "white": {"r": int_val(255), "g": int_val(255), "b": int_val(255), "a": int_val(255)},
+}
+
+Node("Paint", fields=[
+    "label"   >> t.utf8 >> required,
+    "color"   >> t.ref("Color") >> required >> ref_val("black"),
+    "opacity" >> t.f32 >> required >> float_val(1.0),
+], packed=True)</pre>
+
+<p>A paint's colour defaults to the prefab named black. So a required colour could be added to a schema that had none, and can later be deprecated, like any other field.</p>
+
+<div class="play" id="paint">
+  <div class="bar">
+    <label>colour: <select name="color" aria-label="the colour"><option value="black">black, the default</option><option value="white">white</option><option value="red">a red of your own</option></select></label>
+    <label>opacity: <select name="opacity" aria-label="the opacity"><option value="1.0">1.0, the default</option><option value="0.5">0.5</option></select></label>
+    <label><input type="checkbox" name="before"> written before colour and opacity existed</label>
+  </div>
+  <div class="stage">
+    <div class="hex" role="group" aria-label="the bytes of the paint"></div>
+    <h3 class="cap">What a reader gets</h3>
+    <p class="words"><span class="swatch" aria-hidden="true"></span> <span data-out="read"></span></p>
+  </div>
+  <div class="legend"><span><i class="k-frame"></i>framing</span><span><i class="k-size"></i>lengths</span><span><i class="k-shape"></i>tags</span><span><i class="k-text"></i>label</span><span><i class="k-pointer"></i>colour</span><span><i class="k-number"></i>opacity</span></div>
+  <div class="say" aria-live="polite"></div>
+</div>
+
+<ul>
+  <li><strong>The opacity is left out when it is 1.0.</strong> It is a plain value, and a reader that puts 1.0 back has lost nothing.</li>
+  <li><strong>The colour is stored even when it is black.</strong> This is deliberate. A node can be shared: two fields can point at the same colour, and a program can rely on that (<a href="graphs.html">chapter 4</a>). If the writer left out every colour that happens to equal black, the reader would hand back separate copies and the sharing would be gone. So a default node is used only when there truly was nothing in the data.</li>
+  <li><strong>Tick "written before colour and opacity existed".</strong> Seven bytes, with neither field in them, read as a black paint at full opacity.</li>
+</ul>
+<p>Prefabs turned out to be useful for one more thing. An enum case can carry a value, which <a href="kinds.html">chapter 8</a> showed with numbers. The value can also be a prefab, so that a case stored in two bits is handed to the program as a whole record.</p>
+
+<h2>Where change is not on offer</h2>
+<ul>
+  <li><strong>A frozen node cannot change at all.</strong> It has no vtable and no tags. Its fields are found by counting bytes from its start (<a href="flavours.html">chapter 5</a>), and one more field moves everything after it. Set the layout to frozen in the first panel: every kind of addition is refused. Frozen is for things that are finished, like a colour or a point in space.</li>
+  <li><strong>The layout of a node cannot change</strong> either. Regular, packed and frozen are different bytes.</li>
+  <li><strong>A SharedBuffer has no tolerance in either direction</strong> (<a href="shared.html">chapter 15</a>). Both programs look at the same memory at the same moment, and every field has one fixed place.</li>
+  <li><strong>Enums and unions grow up to the capacity they declared</strong>, and an old reader sees a case it does not know as "unknown" (<a href="kinds.html">chapter 8</a>). A sink takes new kinds of record at the end of its list (<a href="sink.html">chapter 12</a>).</li>
+</ul>
+
+<h2>The receipt</h2>
+<p>All of these rules can be learned. The trouble is that they have to be remembered on an ordinary afternoon, by someone who only wants to tidy a schema, and that the worst mistakes produce no error. A rule that matters this much should be checked by a machine.</p>
+<p>To check a change, a tool needs to know what the schema was before. Asking people to keep old schema files around, and to name the right one, does not work for long. So Dagr writes it down itself. Every time code is generated, <code>dagr build</code> also writes a small file next to it, the generation receipt, and you commit that file with your code.</p>
+
+<pre class="code" data-lang="json" id="receipt"></pre>
+
+<p>That is the receipt of version 1 above, with empty entries left out. It has three parts.</p>
+<ul>
+  <li><strong>The schema, in full.</strong> Every type, every field in order, its type, whether it is required, its default, the layout, the prefabs: everything that decides the bytes, and nothing else. Comments and the order of unrelated declarations are not in it. A hash over this part says at a glance whether anything that matters has changed.</li>
+  <li><strong>Where it came from.</strong> The version of the tool, the command, the time. The name of the machine is left out unless you ask for it, because the file ends up in a repository that others read.</li>
+  <li><strong>What was generated.</strong> For which languages, and a hash of every generated file.</li>
+</ul>
+
+<h3>What it is used for</h3>
+<ul>
+  <li><strong><code>dagr check</code> compares the schema as it is now with the receipt.</strong> Its output is what the first panel shows. It rebuilds the old schema from the receipt alone: no old file has to be found, and no old code is run. Put into the tests that run on every change, it stops a breaking change before it is merged.</li>
+  <li><strong><code>dagr build</code> runs the same check before it writes anything.</strong> If the change breaks compatibility, it stops and leaves both the generated code and the receipt as they were. Breaking on purpose is possible, with a flag that says so.</li>
+  <li><strong><code>dagr verify</code> hashes the generated files again.</strong> Generated code that somebody edited by hand is found, before the next build quietly overwrites the edit.</li>
+  <li><strong>The receipt is enough to generate the code again</strong>, byte for byte, without the schema file.</li>
+</ul>
+
+<h3>Two kinds of breaking</h3>
+<p>The check asks two separate questions, and the first panel shows both answers.</p>
+<ul>
+  <li><strong>Do the bytes still mean the same?</strong> Here a field is its position. This is checked in both directions, new reading old and old reading new, and a failure is reported as a wire break.</li>
+  <li><strong>Does code that uses the generated library still compile?</strong> Here a field is its name. Findings are graded the way version numbers are: major for what breaks callers, minor for what was added.</li>
+</ul>
+<p>Choose "rename a field": the bytes are identical and the check still asks for a major version, because <code>product.name</code> no longer exists. Choose "insert a field in the middle": every name is still there, and the bytes are ruined. Neither question can stand in for the other.</p>
+
+<h2>Next to the others</h2>
+<ul>
+  <li><strong>JSON</strong> writes every name into the data, so a name is what a field is. A reader takes the names it knows and by custom ignores the rest. This is very forgiving, and nothing checks it: a renamed or retyped field is discovered when a program fails, or when it does not fail and should have. JSON Schema can describe what is expected, if a project chooses to write and enforce one.</li>
+  <li><strong>Protocol Buffers</strong> gives every field a number, written in the schema, and readers step over numbers they do not know and keep those bytes. Removed numbers can be marked reserved so that nobody reuses them. Version 3 has no required fields and no defaults of your choosing: a missing number is zero and a missing text is empty. Checking for breaking changes is left to separate tools, of which buf is the best known.</li>
+  <li><strong>FlatBuffers</strong> works like Dagr's regular layout: new fields at the end of a table, old ones marked deprecated and never removed. It has defaults, mainly for numbers, and leaves them out of the data, so a default can never change there either. Its structs, like frozen nodes, can never change. Its compiler can compare a schema against an older one, if you supply the older file.</li>
+  <li><strong>Cap'n Proto</strong> numbers its fields too, and new ones take the next number. It has no required fields, on principle.</li>
+  <li><strong>Avro</strong> takes the most different road. Data has no tags or numbers at all, just values in the order of the schema that wrote it. To read it, a program needs that exact schema as well as its own, and the two are matched by field name: fields the reader does not know are dropped, fields the writer did not have are filled from the reader's defaults, and a rename is handled with a list of former names. It is the most flexible scheme of all, and it only works if the writer's schema travels with the data or sits in a registry both sides can reach. Such registries usually refuse a new schema that is not compatible with the last, which is the same idea as the receipt, kept on a server.</li>
+</ul>
+
+<table>
+  <tr><th></th><th>a field is</th><th>required fields</th><th>your own defaults</th><th>who checks a change</th></tr>
+  <tr><td>JSON</td><td>its name</td><td>by convention</td><td>in code</td><td>nobody</td></tr>
+  <tr><td>Protocol Buffers 3</td><td>a number you write</td><td>none</td><td>none</td><td>a separate tool</td></tr>
+  <tr><td>FlatBuffers</td><td>its position</td><td>some, cannot be retired</td><td>mainly numbers</td><td>the compiler, given the old file</td></tr>
+  <tr><td>Cap'n Proto</td><td>a number you write</td><td>none</td><td>yes</td><td>nobody</td></tr>
+  <tr><td>Avro</td><td>its name</td><td>all, unless a union with null</td><td>yes, used when reading</td><td>a schema registry</td></tr>
+  <tr><td>Dagr</td><td>its position</td><td>yes, with a way out</td><td>every type, nodes included</td><td>every build, against the receipt</td></tr>
+</table>
+
+<h2>What none of this catches</h2>
+<ul>
+  <li><strong>A change of meaning.</strong> If the price was in cents and is now in euros, the schema has not changed and every check passes. No format can know what a number means.</li>
+  <li><strong>What you did not commit.</strong> The check compares against the receipt in the repository. A schema that reached other people without its receipt being committed is unknown to it.</li>
+  <li><strong>Sometimes it refuses what would have worked.</strong> Removing a field nobody ever wrote does no harm, and is refused. The rules are about what a change can do, not about what your data happens to contain.</li>
+  <li><strong>Position as identity has a price.</strong> A field cannot be moved to a more sensible place in the list, and a schema that has lived for years carries its deprecated fields with it. Formats with written numbers let you reorder the lines, and Avro lets you reorder and rename.</li>
+</ul>
+
+<div class="note">
+  <p><strong>What these panels are.</strong></p>
+  <ul>
+    <li><strong>Nothing in them is computed by this page.</strong> A script ran Dagr for every change and layout and stored the results: the bytes from its reference writer, the readings from its reference reader, and the verdicts from the code behind <code>dagr check</code>, printed as that command prints them. The script also confirms that the two agree: where the check passes, both readings are correct.</li>
+    <li><strong>Four rules were added by that script</strong>, because the Python reader it uses is more lenient than the readers Dagr generates: a missing required field without a default is an error, a missing required node is its prefab, a packed reader steps over fields it does not know, and a number has the width of the reader's type.</li>
+    <li><strong>Each change is shown with a value chosen to make it visible.</strong> Many breaking changes work for most values and fail for some.</li>
+    <li><strong>The receipt is a real one</strong>, for a library with no target language, so its list of generated files is empty.</li>
+  </ul>
+</div>
+
+<h2>Try it</h2>
+<ol>
+  <li>Choose "add a required field without a default". Which direction fails, and what one addition to the schema line would repair it?</li>
+  <li>Choose "make a required field optional". The new program reads old data without trouble. Who is hurt, and when?</li>
+  <li>Choose "change a field's type" and compare packed with regular. Why does the packed reader get as far as it does?</li>
+  <li>Find the two changes where no error appears anywhere and a value is wrong.</li>
+  <li>Choose "rename a field". Are the two rows of bytes the same? What does the check ask for, and for whose sake?</li>
+  <li>In the second panel, choose black and 1.0, then tick the box. The reader's answer does not change. Which bytes disappeared, and which of them would the writer never have left out on its own?</li>
+  <li>You want to replace <code>price</code>, a whole number of cents, with a record of amount and currency. Using only changes from the safe group, describe the steps.</li>
+</ol>
+
+<h2>Where this leaves you</h2>
+<p>That is the whole of Dagr: one schema language, three containers, and a tool that keeps track of what you have promised.</p>
+<ul>
+  <li><strong>A graph</strong>, for a value that is built and then read, in four layouts you choose between for each type (chapters <a href="graphs.html">4</a> to <a href="tables.html">7</a>).</li>
+  <li><strong>A sink</strong>, for records that keep arriving (chapters <a href="sink.html">12</a> and <a href="attest.html">13</a>).</li>
+  <li><strong>A shared buffer</strong>, for memory that is changed where it lies (<a href="shared.html">chapter 15</a>).</li>
+</ul>
+<p>None of them is the best at everything, and the chapters tried to say where each loses. The next step is to write a schema of your own: the <a href="https://codeberg.org/mzaks/dagr">repository</a> has the tool, the specification and examples in every language Dagr generates.</p>
+
+<nav class="chapters" data-here="evolve.html" aria-label="Chapters"></nav>
+</main>
+
+<script src="guide.js"></script>
+<script src="data/evolve.js"></script>
+<script>
+function hexOf(byte) { return (byte < 16 ? "0" : "") + byte.toString(16); }
+function spaced(hex) { return hex.replace(/(..)(?=.)/g, "$1 "); }
+function show(v) { return v === null || v === undefined ? "absent" : typeof v == "string" ? "\"" + v + "\"" : String(v); }
+
+// One change to the schema: what both versions write, what each reads, what the check says.
+(function () {
+  var root = document.getElementById("change"), say = root.querySelector(".say");
+  var pick = root.querySelector("[name=change]"), layout = root.querySelector("[name=layout]");
+  EVOLVE.changes.forEach(function (c) { var o = document.createElement("option"); o.value = c[0]; o.textContent = c[1]; pick.appendChild(o); });
+  var WHY = {
+    "add-optional": "Safe in both directions. Old data has no stock, and the new reader reports it as absent. The old reader does not know the field and passes over it.",
+    "add-required-default": "Safe in both directions. Old data has no currency, and the new reader returns the default, EUR. The old reader passes over the field.",
+    "add-required": "Old data cannot be read any more: it has no currency, the field is required, and there is nothing to put in its place. A default would repair this.",
+    "rename": "The bytes are the same, since a field is its position. What breaks is every program that says product.name, so the check asks for a major version.",
+    "deprecate-optional": "Safe. New code no longer writes a note, and the old reader sees it as absent, which an optional field always may be.",
+    "deprecate-required": "Safe, because of the default that came with it. The new writer stores the price, 0, every time, so the old reader finds the field it insists on.",
+    "remove": "Both readings are fine today, and the check refuses it. The next field to be added would take the freed position, and old data still has notes there. Deprecate the field and keep its place.",
+    "insert": "Everything after the new field has moved down by one. The old price is now read as the sku, the old unit as the price, and so on. New fields go at the end.",
+    "change-type": "The position is the same and the bytes there mean something else. Whether a reader fails or returns nonsense depends on the layout and on the value, which is worse than failing every time.",
+    "optional-to-required": "Old data was allowed to have no note. The new reader now demands one.",
+    "required-to-optional": "New data may come without a price. Old readers still require it and fail. The new program reads old data without trouble, so this one is easy to miss.",
+    "add-default": "The new writer leaves the price out when it equals the new default. Old readers know no default and find a required field missing.",
+    "change-default": "No error in either direction, and the unit is wrong in both. Data that left the unit out meant the default of its own time."
+  };
+  var FROZEN = {
+    "add-optional": "A frozen node has no room for change: its fields are found by counting bytes. This product is the whole buffer, so the extra field happens to fall off the end unnoticed. Inside another node, its bytes would be taken for the neighbour's.",
+    "add-required-default": "A frozen node has no room for change. The new reader counts its way to a field that old data does not contain, and ends up outside the buffer.",
+    "change-default": "A frozen node always stores every field, so no reading goes wrong here. The check makes no exception for the layout, and code that builds products without naming a unit would change its behaviour.",
+    "remove": "In a frozen node even this fails at once, in both directions. Its fields are found by counting bytes, and with one field less the two versions no longer count alike.",
+    "add-default": "Allowed for a frozen node: it stores every field whatever its value, so old readers always find the price."
+  };
+  function reading(who, r) {
+    var li = document.createElement("li"), text;
+    if (r.error) { li.className = "no"; text = "fails: " + r.error.replace("the reader gives up: outsideOfBuffer", "it is led to a place outside the buffer").replace("the reader gives up: ", ""); }
+    else {
+      li.className = r.verdict == "ok" ? "ok" : "no";
+      text = (r.verdict == "ok" ? "reads " : "reads, with no error, something that was never written: ") +
+        r.fields.map(function (f) { return f[0] + " " + show(f[1]); }).join(", ");
+    }
+    li.textContent = who + " " + text + ".";
+    return li;
+  }
+  function value(v, lines) {
+    return lines.map(function (l) { return /"(\w+)"/.exec(l)[1]; }).filter(function (n) { return v[n] !== undefined; })
+      .map(function (n) { return n + " " + show(v[n]); }).join(", ");
+  }
+  function render() {
+    var e = EVOLVE.entries[layout.value + "/" + pick.value];
+    var flags = layout.value == "regular" ? "" : ", " + layout.value + "=True";
+    function schema(lines, other) {
+      var pre = document.createElement("pre");
+      pre.appendChild(document.createTextNode("Node(\"Product\", fields=[\n"));
+      lines.forEach(function (l, i) {
+        var s = document.createElement(other[i] === l ? "span" : "b");
+        s.textContent = "    " + l + ",\n"; pre.appendChild(s);
+      });
+      pre.appendChild(document.createTextNode("]" + flags + ")"));
+      return pre.childNodes;
+    }
+    ["old", "new"].forEach(function (v) {
+      var pre = root.querySelector("pre[data-v=" + v + "]"); pre.textContent = "";
+      Array.from(schema(e[v], e[v == "old" ? "new" : "old"])).forEach(function (n) { pre.appendChild(n); });
+    });
+    root.querySelector("[data-bytes=old]").textContent = "Version 1 writes " + value(e.oldValue, e.old) + ": " + spaced(e.oldBytes);
+    root.querySelector("[data-bytes=new]").textContent = "Version 2 writes " + value(e.newValue, e.new) + ": " + spaced(e.newBytes);
+    var steps = root.querySelector(".steps"); steps.textContent = "";
+    steps.appendChild(reading("Backward. Version 2, given version 1's bytes,", e.backward));
+    steps.appendChild(reading("Forward. Version 1, given version 2's bytes,", e.forward));
+    root.querySelector("pre[data-v=check]").textContent = "$ dagr check\n" + e.check;
+    var harder = e.backward.verdict != "ok" && e.forward.verdict != "ok" && pick.value != "insert" && pick.value != "change-default";
+    say.textContent = layout.value != "frozen" ? WHY[pick.value]
+      : FROZEN[pick.value] || (e.wire == "AddedFieldToFrozenNode" ? FROZEN["add-required-default"]
+      : WHY[pick.value] + (harder ? " A frozen node is hit harder than the others: its fields are found by counting bytes, and the two versions no longer count alike." : ""));
+  }
+  root.addEventListener("input", render);
+  render();
+})();
+
+// A paint: a default that is a whole node, and one that is a plain value.
+(function () {
+  var root = document.getElementById("paint"), say = root.querySelector(".say"), hex = root.querySelector(".hex");
+  var RGBA = { black: [0, 0, 0, 255], white: [255, 255, 255, 255], red: [200, 30, 30, 255] };
+  function bytesOf(h) { return h.match(/../g).map(function (x) { return parseInt(x, 16); }); }
+  function render() {
+    var color = root.querySelector("[name=color]").value, opacity = root.querySelector("[name=opacity]").value;
+    var before = root.querySelector("[name=before]").checked;
+    root.querySelector("[name=color]").disabled = root.querySelector("[name=opacity]").disabled = before;
+    var bytes = bytesOf(before ? EVOLVE.paintBefore : EVOLVE.paints[color + "/" + opacity]);
+    // A packed Paint: framing, the block's length, then tag and value for each field present.
+    var regions = [[1, "frame", "framing"], [1, "size", "the fields are " + bytes[1] + " bytes long"]], at = 2, hasColor = false, hasOpacity = false;
+    while (at < bytes.length) {
+      var index = bytes[at] >> 1, n;
+      regions.push([1, "shape", "tag: " + ["label", "color", "opacity"][index]]); at++;
+      if (index == 0) { n = bytes[at]; regions.push([1, "size", n + " bytes of text follow"], [n, "text", "the label"]); at += 1 + n; }
+      else if (index == 1) { n = bytes[at]; regions.push([1, "size", "the colour is " + n + " bytes long"], [n, "pointer", "the colour: red, green, blue, alpha"]); at += 1 + n; hasColor = true; }
+      else { regions.push([bytes.length - at, "number", "the opacity, in the short form for floats from chapter 2"]); at = bytes.length; hasOpacity = true; }
+    }
+    hex.textContent = ""; at = 0;
+    regions.forEach(function (g) {
+      for (var i = 0; i < g[0]; i++, at++) (function (at) {
+        var b = document.createElement("button"), h = hexOf(bytes[at]);
+        b.type = "button"; b.textContent = h; b.className = "k-" + g[1];
+        b.setAttribute("aria-label", "byte " + at + ", " + h + ", " + g[2]);
+        ["mouseenter", "focus", "click"].forEach(function (ev) { b.addEventListener(ev, function () { say.textContent = "byte " + at + " = " + h + ": " + g[2] + "."; }); });
+        hex.appendChild(b);
+      })(at);
+    });
+    var c = before ? [EVOLVE.black.r, EVOLVE.black.g, EVOLVE.black.b, EVOLVE.black.a] : RGBA[color], o = before ? "1.0" : opacity;
+    root.querySelector(".swatch").style.background = "rgba(" + c[0] + "," + c[1] + "," + c[2] + "," + (+o) + ")";
+    root.querySelector("[data-out=read]").textContent = "label \"sky\", color (" + c.join(", ") + ")" + (hasColor ? "" : ", from the prefab black") + ", opacity " + o + (hasOpacity ? "" : ", from the default");
+    say.textContent = plural(bytes.length, "byte") + ". " + (before
+      ? "Neither field is in the data. The reader supplies the prefab black and the default opacity."
+      : (color == "black" ? "The colour equals the default and is stored all the same, because a node can be shared. " : "The colour is stored. ") +
+        (hasOpacity ? "The opacity differs from its default and is stored." : "The opacity equals its default and is left out."));
+  }
+  root.addEventListener("input", render);
+  render();
+})();
+
+// The receipt of version 1, with entries that are null or empty left out.
+(function () {
+  function trim(v) {
+    if (Array.isArray(v)) return v.map(trim);
+    if (v && typeof v == "object") {
+      var out = {};
+      Object.keys(v).forEach(function (k) {
+        var x = v[k];
+        if (x === null || (typeof x == "object" && !Object.keys(x).length && k != "outputs" && k != "targets")) return;
+        out[k] = trim(x);
+      });
+      return out;
+    }
+    return v;
+  }
+  var text = JSON.stringify(trim(EVOLVE.receipt), null, 2);
+  // Small objects on one line, as a person would write them.
+  text = text.replace(/\{\n\s+("[^"]+": [^{}\[\]\n]+)\n\s+\}/g, "{ $1 }").replace(/\{\n\s+("[^"]+": [^{}\[\]\n]+,)\n\s+("[^"]+": [^{}\[\]\n]+)\n\s+\}/g, "{ $1 $2 }");
+  document.getElementById("receipt").textContent = text;
+})();
+</script>
+</body>
+</html>

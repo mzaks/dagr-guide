@@ -14,7 +14,7 @@
     <div class="crumbs"><a href="./"><img src="logo.png" alt="Dagr"></a><span>A guide to binary formats, and to Dagr</span><span class="draft">draft</span></div>
     <p class="badge"><b>15</b> Chapter fifteen</p>
     <h1>SharedBuffer: memory two programs <em>share</em></h1>
-    <p class="lead">Everything so far was written once and read afterwards. This last chapter is about bytes that are never finished in another way: a piece of memory that one program keeps changing while another keeps reading it. There is nothing to send and nothing to decode. The bytes are the data.</p>
+    <p class="lead">Everything so far was written once and read afterwards. This chapter is about bytes that are never finished in another way: a piece of memory that one program keeps changing while another keeps reading it. There is nothing to send and nothing to decode. The bytes are the data.</p>
   </div>
 </header>
 <main>
@@ -142,14 +142,8 @@
   <li>With the seqlock, can you make the reader report a total other than 100? What would you have to change about the writer to make that possible?</li>
 </ol>
 
-<h2>Where this leaves you</h2>
-<p>That is the whole of Dagr: one schema language and three containers.</p>
-<ul>
-  <li><strong>A graph</strong>, for a value that is built and then read, in four layouts you choose between for each type (chapters <a href="graphs.html">4</a> to <a href="tables.html">7</a>).</li>
-  <li><strong>A sink</strong>, for records that keep arriving (chapters <a href="sink.html">12</a> and <a href="attest.html">13</a>).</li>
-  <li><strong>A shared buffer</strong>, for memory that is changed where it lies.</li>
-</ul>
-<p>None of them is the best at everything, and the chapters tried to say where each loses. The next step is to write a schema of your own: the <a href="https://codeberg.org/mzaks/dagr">repository</a> has the tool, the specification and examples in every language Dagr generates.</p>
+<h2>What comes next</h2>
+<p>Every chapter so far assumed that the writer and the reader have the same schema. A SharedBuffer depends on that completely. Everywhere else there is room for a schema to change while old data and old programs are still around. <a href="evolve.html">Chapter 16</a>, the last, is about how much room, and about the tool that watches it.</p>
 
 <nav class="chapters" data-here="shared.html" aria-label="Chapters"></nav>
 </main>
