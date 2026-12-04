@@ -276,7 +276,7 @@ svg.graph circle.out { fill: none; stroke-dasharray: 4 4; }
 /* Chapter 2: the three fields of a floating-point number. */
 .byte .bits i.sgn { background: var(--k-pointer); font-weight: 700; }
 .byte .bits i.exp { background: var(--k-size); }
-/* Chapters 17 to 19: measured sizes as bars, text with its repeats marked, output of a tool. */
+/* Chapters 17, 19 and 20: measured sizes as bars, text with its repeats marked, output of a tool. */
 .play .meter { display: grid; grid-template-columns: minmax(0, 12.5em) minmax(0, 1fr) 5.2em; gap: 5px 10px; align-items: center;
                font: 0.76rem/1.3 "IBM Plex Mono", ui-monospace, Menlo, monospace; }
 .play .meter .what { grid-column: 1 / 4; margin-top: 10px; font-weight: 700; }
@@ -298,3 +298,13 @@ svg.graph circle.out { fill: none; stroke-dasharray: 4 4; }
 .play pre.out .add { background: var(--k-number); } .play pre.out .mod { background: var(--k-shape); } .play pre.out .bad { background: var(--k-pointer); }
 .play pre.out .cmd { color: var(--muted); }
 @media (max-width: 640px) { .play .meter { grid-template-columns: minmax(0, 6.5em) minmax(0, 1fr) 4.6em; font-size: 0.68rem; } .play .meter .who { padding-left: 0; } }
+/* Chapter 18: how many times faster or slower, on a scale where each step is a factor. */
+.play .meter.ratio .track { position: relative; overflow: visible; }
+.play .meter.ratio .track::after { content: ""; position: absolute; left: 50%; top: -3px; bottom: -3px; border-left: 1.5px solid var(--text); }
+.play .meter.ratio .track i { position: absolute; top: 0; border-right: 0; border-radius: 3px; }
+.play .meter.ratio .track i.ahead { left: 50%; background: var(--k-number); }
+.play .meter.ratio .track i.behind { right: 50%; background: var(--k-pointer); }
+.play .meter.ratio .track i.even { left: calc(50% - 4px); width: 8px !important; background: var(--k-shape); }
+.play .meter.ratio .who small { display: block; font-size: 0.9em; opacity: 0.85; }
+.play .meter.ratio { grid-template-columns: minmax(0, 14em) minmax(0, 1fr) 7.4em; }
+@media (max-width: 640px) { .play .meter.ratio { grid-template-columns: minmax(0, 8.5em) minmax(0, 1fr) 5.6em; } }

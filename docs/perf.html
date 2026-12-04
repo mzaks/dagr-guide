@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Performance: where speed comes from</title>
+<meta name="description" content="A format can be fast for three different reasons: its structure leaves work out, its implementation is well engineered, and its language lets that engineering show. What each of the three can and cannot do, a measurement in your own browser of Dagr against the built-in JSON, and where Dagr stands in six sets of benchmarks, including where it is behind. The eighteenth chapter of a guide to Dagr.">
+<link rel="icon" href="logo.png" type="image/png">
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<header class="top">
+  <div class="in">
+    <div class="crumbs"><a href="./"><img src="logo.png" alt="Dagr"></a><span>A guide to binary formats, and to Dagr</span><span class="draft">draft</span></div>
+    <p class="badge"><b>18</b> Chapter eighteen</p>
+    <h1>Performance: <em>where speed comes from</em></h1>
+    <p class="lead">Every format says it is fast. The claim means little until you know fast at what, compared with what, and in which language. Speed has three sources: the structure of the format, the engineering of the code that reads and writes it, and the language that code runs in. This chapter takes them one at a time, lets you measure one case in your own browser, and then shows where Dagr stands in the benchmarks that exist, including the ones it loses.</p>
+  </div>
+</header>
+<main>
+
+<h2>What takes the time</h2>
+<p>Reading a message is several jobs, and a program pays for each one separately.</p>
+<ul>
+  <li><strong>Finding things.</strong> Where does this field start, where does the record end, where is the 1,500th entry?</li>
+  <li><strong>Converting.</strong> The characters <code>1</code>, <code>9</code>, <code>4</code>, <code>2</code> have to become a number. Text may have to be unescaped, and checked to be valid.</li>
+  <li><strong>Making objects.</strong> Most programs do not want bytes. They want a record, a list, a string of their own language, and each of those is memory that has to be asked for and later given back.</li>
+  <li><strong>Copying.</strong> From the network into a buffer, from the buffer into the objects.</li>
+  <li><strong>Checking.</strong> Bytes from a stranger may be wrong on purpose. Something has to make sure a length does not point outside the message.</li>
+</ul>
+<p>Writing is the same list backwards. In nearly every measurement, making objects is the largest part and converting the second. So the fastest code is mostly the code that manages not to do one of these jobs at all.</p>
+
+<h2>The first source: structure</h2>
+<p>The format decides which of those jobs can be left out. This is decided when the format is designed, and no later cleverness changes it.</p>
+<ul>
+  <li><strong>A length in front lets a reader step over.</strong> Text formats mark the end of a thing with a character, so the only way to find the end is to look at everything before it. To reach the last field of a JSON document, every character of the document has to be examined.</li>
+  <li><strong>A table lets a reader jump.</strong> A regular node (<a href="tables.html">chapter 7</a>) starts with a table of where its fields are. Reading one field is two steps, however many fields there are.</li>
+  <li><strong>Numbers that are already numbers need no converting.</strong> Four bytes in the processor's own order are read with one instruction (<a href="numbers.html">chapter 2</a>).</li>
+  <li><strong>Data that can be used where it lies needs no objects.</strong> A Dagr reader can hand out a small view that points into the buffer. Nothing is copied, and nothing is allocated, until the program asks for a value.</li>
+  <li><strong>Checks done at each read need no pass over everything.</strong> A reader that tests every position as it uses it never has to verify a part of the message it does not look at.</li>
+</ul>
+<p>Structure also sets limits in the other direction, and Dagr has chosen some of them. A packed node (<a href="packed.html">chapter 6</a>) is small because it has no table, so reaching its tenth field means stepping over nine. Numbers of variable length are smaller and take a little longer to read than fixed ones. A format that is simply the program's memory written to disk reads faster than Dagr, and gives up size, portability and the freedom to change. Every one of these is a trade, and the right one depends on what the data is for.</p>
+
+<h2>The second source: engineering</h2>
+<p>Within what the structure allows, an implementation can still be several times faster or slower than another. JSON is the best example. Its structure is against it on every point above, and decades of work have made its parsers remarkably fast anyway: they examine many characters at once with special processor instructions, avoid branches, and convert numbers with carefully proved shortcuts. Such a parser gets through a gigabyte of text in about a second.</p>
+<p>What engineering cannot do is leave the structure. The best JSON parser in the world still has to look at every character to find the last field.</p>
+<p>It also works the other way round: a good structure can be wasted. Two examples from Dagr's own history, in Go, with not one byte of the format changed:</p>
+<ul>
+  <li><strong>A loop that was slower than it looked.</strong> Dagr's Go reader offered "give me entry number <em>i</em>" on a packed list. A packed list has no table, so that call stepped through the list from its start, every time. A loop over all entries did the work of the whole list for each entry. Measured against Protocol Buffers on telemetry data, it was one and a half times <em>slower</em>. After the reader was given a way to walk the list once, the same task was about nine times <em>faster</em>.</li>
+  <li><strong>A writer that was slow for reasons that had nothing to do with writing.</strong> Encoding the same telemetry was at first five times slower than Protocol Buffers. Profiling showed that the encoding itself was not the cost. The cost was how values were passed from function to function, and memory allocated along the way. With that changed, the encoder itself was level with Protocol Buffers.</li>
+</ul>
+<p>So a benchmark measures a format and an implementation together, and it cannot tell you which of the two you are looking at. A slow result may mean a slow format or code nobody has profiled yet. A fast one may mean a fast format or ten years of tuning.</p>
+
+<h2>The third source: the language</h2>
+<p>The same design, engineered with the same care, does not run equally fast everywhere. In C++, Rust, Go or Swift, the code a generator writes is compiled to machine instructions, and a view into a buffer costs almost nothing. In two very widely used languages it is different.</p>
+<h3>JavaScript and TypeScript</h3>
+<p><code>JSON.parse</code> and <code>JSON.stringify</code> are not written in JavaScript. They are part of the engine, written in C++ by the people who wrote the engine, and they can do things no JavaScript program can: create objects in one step, skip the checks that ordinary code passes through, and use the processor instructions mentioned above. A reader for any other format, Dagr's included, is ordinary JavaScript. However good its structure, it starts behind when the task is "turn the whole message into objects".</p>
+<p>The obvious answer is to write the reader in a compiled language too and call it from JavaScript. That is not always possible, and it helps less than one would hope. A web page cannot load a native library at all. It can load WebAssembly, but every string and object still has to be carried across the border between the two worlds, and that crossing costs about what was saved. A server can load a native module, at the price of building it for every platform.</p>
+<p>What remains is the structure. A JavaScript reader that does not turn the whole message into objects can win, because the built-in parser has no way of doing less than everything.</p>
+<p>The panel below measures this on your device. It makes a list of people, writes it as JSON and as Dagr, and then does four tasks both ways. The Dagr side is the TypeScript that Dagr generates, unchanged.</p>
+
+<div class="play" id="browser">
+  <div class="bar">
+    <label>people <select name="count" aria-label="people in the list"><option value="200">200</option><option value="2000" selected>2,000</option><option value="20000">20,000</option></select></label>
+    <button type="button" name="go">Measure</button>
+  </div>
+  <div class="stage">
+    <div class="meter"></div>
+  </div>
+  <div class="legend"><span><i class="k-text"></i>the browser's own JSON</span><span><i class="k-number"></i>Dagr's generated TypeScript</span><span><i class="k-shape"></i>Dagr, building the whole list first</span><span>shorter is faster</span></div>
+  <div class="say" aria-live="polite"></div>
+</div>
+
+<p>The numbers differ from one device and browser to the next. On the machines this was tried on, the pattern was the same:</p>
+<ul>
+  <li><strong>Whole-message work goes to JSON.</strong> Using every field of every person, and writing everyone, are what the built-in code is best at. Dagr's TypeScript is behind, clearly so when writing.</li>
+  <li><strong>Partial work over everyone is about level.</strong> To add up the ages, the JSON side still parses every name. Dagr's reader does not, but it makes a small reader object for each person, in JavaScript, and that costs about what the names did.</li>
+  <li><strong>One value out of many goes to Dagr, by a factor in the hundreds or thousands.</strong> A list in a regular node is a table of positions, so person number 1,501 is a multiplication and two small reads away. The factor grows with the list, because one side's work grows and the other's does not.</li>
+</ul>
+<p>The third bar of that first task shows the same read done a slower way: ask for the whole list, which makes a reader object for every person, and then take one. Until this chapter was written, that was the only way Dagr's TypeScript offered. Measuring for this page showed that a read the format makes almost free cost as much as parsing the JSON. The generator was given a way to read one entry directly, and the bar next to it is the result. Not one byte of the format changed. That is the difference between the first two sources of speed: the structure allowed the fast read all along, and it took engineering to deliver it. From the JSON side, no amount of engineering can do the same, because the text has no table to look in.</p>
+
+<h3>Python</h3>
+<p>Python runs its programs through an interpreter, which is tens of times slower than compiled code at work like this: looking at bytes one by one, shifting bits, following offsets. Python's fast libraries are fast because they are not Python. Its <code>json</code> module is written in C, and so are the popular Protocol Buffers and JSON packages.</p>
+<p>Dagr's Python target is pure Python, and it is the slowest thing in this chapter. That is partly the interpreter and partly a decision: it is Dagr's <em>reference</em> implementation. It does not generate code for a schema. It reads the schema while it runs and decides, field by field, what to do, and it always turns the whole buffer into objects. That makes it short, easy to check against the specification, and the writer that all the other languages are tested against (<a href="built.html">chapter 19</a>). It was written to be right, and nothing in it was written to be fast.</p>
+<p>The way to get the speed back is the way every fast Python library takes: do the work in compiled code, and let Python call it. For Dagr that means the generated Rust behind a thin Python layer. In the signed-token project below, the pure Python version checks a token several times more slowly than the usual Python JWT library. The same token checked through Rust is nearly three times faster than that library. Dagr can also generate such a library itself, for reading graphs and sinks into the column tables that Python's data tools work on. A general Python interface over generated Rust, for any schema, does not exist yet.</p>
+
+<h2>Where Dagr stands</h2>
+<p>Below are six sets of measurements. Four come from projects that put Dagr to work on something real, one is Dagr's own benchmark, and one is run by somebody else. Each bar is a factor: how many times faster or smaller Dagr was than the thing it was compared with, or how many times slower or larger.</p>
+
+<div class="play" id="stand">
+  <div class="bar"></div>
+  <div class="stage">
+    <div class="meter ratio"></div>
+  </div>
+  <div class="legend"><span><i class="k-number"></i>to the right: Dagr ahead</span><span><i class="k-pointer"></i>to the left: Dagr behind</span><span><i class="k-shape"></i>level</span><span>a longer bar is a larger factor, and a full half is a hundredfold</span></div>
+  <div class="say" aria-live="polite"></div>
+</div>
+
+<p>Six sets of numbers from different machines cannot be added up, but they agree with each other on the following.</p>
+<ul>
+  <li><strong>Reading in place is where Dagr is far ahead.</strong> When a program keeps the buffer and reads what it needs, Dagr is ahead of formats that must be decoded first by a factor between a few and nearly a hundred, in every compiled language measured. This is structure: the work that was left out was most of the work.</li>
+  <li><strong>Turning everything into objects is not.</strong> When every value is copied out into the program's own records, Dagr is somewhere between a little behind and a little ahead of Protocol Buffers, depending on the language. A program that receives Dagr and immediately converts it to its own structures has gained nothing, and in some cases has lost. The telemetry project found exactly this: the standard collector passes its own structures between its parts, so inside it the fast reads cannot happen.</li>
+  <li><strong>Writing is about level.</strong> With the direct builder Dagr is somewhat ahead of Protocol Buffers in Rust and C++, level in Java, and behind in Go when the data starts out as Protocol Buffers' own structures. Through the arena, which exists so that a graph can be changed, it is behind.</li>
+  <li><strong>Against JSON it is ahead on everything, except in JavaScript.</strong> Several times faster to write, ten or more times faster to read, and less than half the size. In JavaScript the built-in JSON wins the whole-message tasks, as you measured.</li>
+  <li><strong>The formats that are memory written down read faster.</strong> FlatBuffers and rkyv, read without checking, are several times to tens of times faster than Dagr at fetching a field, because there is nothing to decode at all. They are larger, and when the bytes are not trusted they need a checking pass first that costs more than Dagr's whole read.</li>
+  <li><strong>Size is level with Protocol Buffers</strong>, within a few percent either way, and after compression nearly everything is level with everything (<a href="compress.html">chapter 17</a>).</li>
+  <li><strong>Pure Python is slow</strong>, by a factor of several against Python's C-backed libraries and more against the fastest.</li>
+  <li><strong>The format is often not the largest cost.</strong> In the token, most of the time to check one is the cryptography. In the social network protocol, the signature is three quarters of a write, and no encoding changes that. Where a compressor was running on every message, removing the need for it saved more than any difference between formats.</li>
+</ul>
+
+<h3>Reading these numbers</h3>
+<ul>
+  <li><strong>Most of them were measured by Dagr's author.</strong> The projects are public and can be run again, and they report their losses, but they are not independent. The exception is the last set: that benchmark belongs to someone else, who ran it on his own machine. Its Dagr entries were contributed by Dagr's author and accepted there.</li>
+  <li><strong>That independent benchmark measures only the task Dagr is weakest at.</strong> Every serializer in it has to turn the whole message into objects, so reading in place is never measured. It is a fair test of everything else.</li>
+  <li><strong>A factor holds for one machine, one data set and one pair of libraries.</strong> The same comparison on a processor's slow cores, or on messages of a different shape, gave different factors. The bars show the range that was reported, and the direction is more reliable than the size.</li>
+  <li><strong>Libraries are compared, not formats.</strong> One JWT library was forty times slower than Dagr for reasons that had nothing to do with JSON. That row is left out here.</li>
+</ul>
+
+<h2>What follows from this</h2>
+<ul>
+  <li><strong>Choose Dagr for speed when the reader can keep the buffer</strong>: a file that is mapped into memory, a message from which a router needs two fields, a log that is searched, a cache, a token that is checked on every request.</li>
+  <li><strong>Do not expect speed from it when everything is converted on arrival</strong>, or when the program is JavaScript in a browser and wants ordinary objects. The reasons to use it there are size, a schema, and the things earlier chapters were about.</li>
+  <li><strong>In Python, use it through compiled code</strong>, or accept the reference implementation's speed for tools and tests.</li>
+  <li><strong>Measure your own case.</strong> Every surprise in this chapter, in both directions, was found by measuring something that had been assumed.</li>
+</ul>
+
+<div class="note">
+  <p><strong>What these panels are.</strong></p>
+  <ul>
+    <li>The first panel runs in your browser, on your device, when you press the button. The Dagr side is the TypeScript that <code>dagr build</code> generates for a small schema, with Dagr's TypeScript runtime, bundled into one script and otherwise unchanged. The bytes it writes are checked against Dagr's reference writer: identical. Both sides are checked to compute the same answer for every task.</li>
+    <li>A browser's clock is deliberately coarse, so each task is repeated until it has run for a while and the best of several rounds is shown. Small differences mean nothing. The JSON side starts from text that is already in memory.</li>
+    <li>"Dagr, building the whole list first" uses the same generated code in the way that was the only one until late 2026: the list's getter, then one entry of the result.</li>
+    <li>The second panel measures nothing. Its factors are copied by hand from the published results of the projects named in it, rounded, and each set links to its source. Where a source gives a range, the bar is drawn at the middle of it. The factors for the independent benchmark were computed from the data behind its dashboard, as the average over its five standard data sets with one record per message.</li>
+  </ul>
+</div>
+
+<h2>Try it</h2>
+<ol>
+  <li>Measure with 200 people and with 20,000. Which bars grow a hundredfold, and which one hardly moves? What does that say about the work each does?</li>
+  <li>Adding up the ages is about level, and reading one age is not. What would Dagr's TypeScript have to stop doing for the first to look more like the second?</li>
+  <li>In the "add up everyone's age" task the JSON side reads every name. Is there any way to write that task, using <code>JSON.parse</code>, that does not?</li>
+  <li>If you have a second browser, measure there too. Which results change most, and are they the JSON ones or the Dagr ones? Why might that be?</li>
+  <li>In the second panel, find a task where Dagr is ahead in one language and behind in another. Which of the three sources explains it?</li>
+  <li>The telemetry project's fastest read is "open": about twenty nanoseconds, however large the message. What has a reader done after that time, and what has it not done?</li>
+  <li>A service receives a message, changes one field and sends it on. Which of the measurements here tells you most about how Dagr would do, and which tells you least?</li>
+</ol>
+
+<h2>What comes next</h2>
+<p>The guide has now described the whole format and how it performs. Two chapters remain. <a href="built.html">Chapter 19</a> is about how Dagr was built: specifications first, tests that compare bytes, and an AI doing most of the typing. Several of the measurements in this chapter were made the same way.</p>
+
+<nav class="chapters" data-here="perf.html" aria-label="Chapters"></nav>
+</main>
+
+<script src="guide.js"></script>
+<script src="data/perf.js"></script>
+<script>
+// Four tasks, done with the browser's JSON and with Dagr's generated TypeScript, timed here.
+(function () {
+  var root = document.getElementById("browser"), meter = root.querySelector(".meter"), say = root.querySelector(".say");
+  var pick = root.querySelector("[name=count]"), go = root.querySelector("[name=go]");
+  var WHO = { json: ["JSON, built in", ""], dagr: ["Dagr, generated", "d"], arena: ["Dagr, into objects", "d"], list: ["Dagr, whole list first", "x"] };
+  function num(n) { return String(n).replace(/\B(?=(\d{3})+$)/g, ","); }
+  function micros(ms) { var u = ms * 1000; return (u >= 100 ? num(Math.round(u)) : u >= 10 ? u.toFixed(1) : u.toFixed(2)) + " µs"; }
+  function times(a, b) { var f = a / b; return f >= 10 ? num(Math.round(f)) : f.toFixed(1); }
+  function titles(made) {
+    return { one: "the age of one person, number " + num(made.k + 1), ages: "add up everyone's age",
+             every: "use every field of everyone", write: "write everyone" };
+  }
+  // Time per call: repeat in growing batches until a batch is long enough for the clock, best of three.
+  function time(f) {
+    var sink = 0, batch = 1, best = Infinity, i, t;
+    for (i = 0; i < 3; i++) sink += f();
+    for (var round = 0; round < 3; round++) {
+      for (;;) {
+        t = performance.now();
+        for (i = 0; i < batch; i++) sink += f();
+        t = performance.now() - t;
+        if (t >= 25 || batch > 1e7) break;
+        batch *= t < 2 ? 8 : 2;
+      }
+      best = Math.min(best, t / batch);
+    }
+    return best;
+  }
+  function head(text) { var h = document.createElement("span"); h.className = "what"; h.textContent = text; meter.appendChild(h); }
+  function row(who, cls, ms, max) {
+    var a = document.createElement("span"), t = document.createElement("span"), i = document.createElement("i"), c = document.createElement("span");
+    a.className = "who"; a.textContent = who; t.className = "track " + cls; c.className = "n";
+    if (ms == null) { c.textContent = "…"; i.style.width = "0"; i.style.border = "0"; }
+    else { c.textContent = micros(ms); i.style.width = Math.max(0.5, 100 * ms / max) + "%"; }
+    t.appendChild(i); meter.appendChild(a); meter.appendChild(t); meter.appendChild(c);
+  }
+  function draw(made, got) {
+    var title = titles(made);
+    meter.textContent = "";
+    made.tasks.forEach(function (task) {
+      var mine = got[task.id] || {}, max = 0;
+      task.runs.forEach(function (r) { if (mine[r[0]] != null) max = Math.max(max, mine[r[0]]); });
+      head(title[task.id]);
+      task.runs.forEach(function (r) { row(WHO[r[0]][0], WHO[r[0]][1], mine[r[0]], max); });
+    });
+  }
+  function intro(made) {
+    return "<b>" + plural(made.count, "person").replace("persons", "people") + ":</b> " + num(made.text.length) + " characters of JSON, " +
+      num(made.bytes.length) + " bytes of Dagr. ";
+  }
+  function sum(made, got) {
+    var e = got.every, w = got.write, o = got.one, a = got.ages;
+    function cmp(j, d, what) {
+      return d < j * 0.9 ? "Dagr was " + times(j, d) + " times faster " + what : j < d * 0.9 ? "JSON was " + times(d, j) + " times faster " + what : "the two were about level " + what;
+    }
+    return intro(made) + "Here, " + cmp(e.json, e.dagr, "at using every field") + ", " + cmp(w.json, w.dagr, "at writing") + ", and " +
+      cmp(a.json, a.dagr, "at adding up the ages") + ". Reading one age took Dagr " + micros(o.dagr) + ", " + times(o.json, o.dagr) +
+      " times less than parsing the JSON to get it, and " + times(o.list, o.dagr) + " times less than building the whole list first.";
+  }
+  var busy = false;
+  function measure() {
+    if (busy) return;
+    busy = true; go.disabled = true;
+    var made = PERF.make(+pick.value), got = {}, queue = [];
+    made.tasks.forEach(function (task) { task.runs.forEach(function (r) { queue.push([task.id, r[0], r[1]]); }); });
+    draw(made, got);
+    say.innerHTML = intro(made) + "Measuring…";
+    (function next() {
+      if (!queue.length) { say.innerHTML = sum(made, got); busy = false; go.disabled = false; return; }
+      var q = queue.shift();
+      (got[q[0]] = got[q[0]] || {})[q[1]] = time(q[2]);
+      draw(made, got);
+      setTimeout(next, 30);
+    })();
+  }
+  function idle() {
+    var made = PERF.make(+pick.value);
+    draw(made, {});
+    say.innerHTML = intro(made) + "Press <b>Measure</b>. It takes a few seconds, and the page may not respond while it runs.";
+  }
+  go.addEventListener("click", measure);
+  pick.addEventListener("change", function () { if (!busy) idle(); });
+  idle();
+})();
+
+// Published factors. More than 1: Dagr was that many times faster or smaller. Less: slower or larger.
+(function () {
+  var root = document.getElementById("stand"), bar = root.querySelector(".bar"), meter = root.querySelector(".meter"), say = root.querySelector(".say");
+  var KIND = { place: "reading in place", objects: "turning everything into objects", write: "writing", size: "size", other: "the whole job" };
+  var SETS = [
+    { id: "own", name: "Dagr's own benchmark", href: "https://codeberg.org/mzaks/dagr/src/branch/main/benchmarks/proto_vs_dagr/README.md",
+      about: "Rust, an address book and a set of metrics, Dagr's packed layout. Measured by Dagr's author on one laptop.",
+      rows: [
+        ["place", "one field of every record", "Protocol Buffers, decoded", 3, 17],
+        ["place", "one field of every record", "JSON, parsed", 13, 28],
+        ["place", "one field of every record", "FlatBuffers, checked first", 3.6, 11],
+        ["place", "one field of every record", "FlatBuffers, trusted", 1 / 8, 1 / 7],
+        ["place", "one field of every record", "rkyv, trusted", 1 / 46, 1 / 30],
+        ["objects", "decode everything", "Protocol Buffers", 0.55, 0.65],
+        ["write", "direct builder", "Protocol Buffers", 0.96, 1.6],
+        ["write", "through the arena", "Protocol Buffers", 0.85, 1],
+        ["write", "through the arena", "JSON", 3, 4],
+        ["size", "as written", "Protocol Buffers", 0.99, 1.02],
+        ["size", "as written", "JSON", 2.1, 3.2],
+        ["size", "as written", "FlatBuffers", 1.3, 1.9]] },
+    { id: "langs", name: "C++ and Java", href: "https://codeberg.org/mzaks/dagr/src/branch/main/benchmarks/proto_vs_dagr/README.md",
+      about: "The same benchmark against Protocol Buffers' own C++ and Java libraries, using their fastest paths. Measured by Dagr's author.",
+      rows: [
+        ["place", "C++, one field of every record", "Protocol Buffers", 10, 70],
+        ["place", "Java, one field of every record", "Protocol Buffers", 5.5, 28],
+        ["objects", "C++, decode everything", "Protocol Buffers", 3.7, 4.7],
+        ["objects", "Java, decode everything", "Protocol Buffers", 1.03, 1.41],
+        ["write", "C++", "Protocol Buffers", 1.6, 1.9],
+        ["write", "Java", "Protocol Buffers", 0.88, 1.18],
+        ["write", "Java, a stream of small records", "Protocol Buffers", 0.56, 0.56]] },
+    { id: "token", name: "a signed token", href: "https://github.com/mzaks/dagr-signed-token",
+      about: "The token of chapter 11 in ten languages, against a widely used JWT library of each language. Checking includes the cryptography, which is the same on both sides. Measured by Dagr's author.",
+      rows: [
+        ["place", "Rust, check a token", "JWT", 7.4, 7.4],
+        ["place", "Python over Rust, check", "JWT", 2.8, 2.8],
+        ["place", "TypeScript, check", "JWT", 1.3, 1.3],
+        ["place", "pure Python, check", "JWT", 0.21, 0.21],
+        ["write", "Rust, make a token", "JWT", 2.3, 2.3],
+        ["write", "Python over Rust, make", "JWT", 1.2, 1.2],
+        ["write", "TypeScript, make", "JWT", 0.56, 0.56],
+        ["write", "pure Python, make", "JWT", 0.12, 0.12],
+        ["size", "the token", "JWT", 1.9, 1.9],
+        ["size", "the token", "the CBOR token, CWT", 0.97, 0.97]] },
+    { id: "otlp", name: "telemetry", href: "https://github.com/mzaks/otlp-dagr",
+      about: "OpenTelemetry's protocol on Dagr, in Go, against the standard collector's Protocol Buffers code: 500 spans in a batch. Measured by Dagr's author.",
+      rows: [
+        ["place", "visit every span", "decode, then visit", 9.3, 9.3],
+        ["place", "one attribute of every span", "decode, then visit", 4.3, 4.3],
+        ["place", "one span out of the 500", "decode, then visit", 88, 88],
+        ["objects", "convert to the collector's structures", "decode", 0.64, 0.64],
+        ["objects", "check every byte, then read", "decode", 0.31, 0.31],
+        ["write", "from the collector's structures", "Protocol Buffers", 0.67, 0.67],
+        ["write", "Java, from the exporter's data", "Protocol Buffers", 1.02, 1.02],
+        ["size", "as written", "Protocol Buffers", 1.03, 1.03],
+        ["size", "compressed", "Protocol Buffers", 1, 1]] },
+    { id: "atproto", name: "a social network's protocol", href: "https://tangled.org/mzaks.bsky.social/atproto-dagr",
+      about: "The AT Protocol on Dagr, in Go, on a day of real traffic, against the encodings it uses now: DAG-CBOR for records, JSON with zstd for the public event stream. Measured by Dagr's author.",
+      rows: [
+        ["place", "one field of an event", "JSON", 17, 28],
+        ["place", "fields of a record", "DAG-CBOR", 2.2, 5.4],
+        ["objects", "decode a whole record", "DAG-CBOR", 2.4, 4.2],
+        ["objects", "decode a whole post", "the fastest Protocol Buffers", 0.7, 0.83],
+        ["objects", "fill an index in memory", "hand-written structures", 0.67, 0.83],
+        ["other", "the server's work for one event", "JSON, compressed", 4.7, 4.7],
+        ["other", "a signed write, all of it", "DAG-CBOR", 1.8, 1.8],
+        ["size", "a record", "DAG-CBOR", 1.5, 3.3],
+        ["size", "a record", "Protocol Buffers", 0.88, 0.97],
+        ["size", "an event, Dagr as written", "JSON, compressed", 1.5, 1.5]] },
+    { id: "gld", name: "an independent benchmark", href: "https://github.com/leo-gan/GLD.SerializerBenchmark",
+      about: "A benchmark of several hundred serializers in fourteen languages, run by its own author on his machine. Every entry must turn the message into objects, so nothing here is read in place. Dagr's packed layout, one record per message.",
+      rows: [
+        ["objects", "C++", "Protocol Buffers", 1.3, 1.3],
+        ["objects", "Go", "Protocol Buffers", 1.6, 1.6],
+        ["objects", "Swift", "Protocol Buffers", 1.2, 1.2],
+        ["objects", "Rust", "Protocol Buffers", 1.05, 1.05],
+        ["objects", "JavaScript", "Protocol Buffers", 0.54, 0.54],
+        ["objects", "JavaScript", "the built-in JSON", 0.32, 0.32],
+        ["objects", "pure Python", "Protocol Buffers", 0.15, 0.15],
+        ["objects", "pure Python", "Python's own JSON", 0.42, 0.42],
+        ["write", "C++", "Protocol Buffers", 1.8, 1.8],
+        ["write", "Go", "Protocol Buffers", 2.2, 2.2],
+        ["write", "Swift", "Protocol Buffers", 1.45, 1.45],
+        ["write", "Rust", "Protocol Buffers", 0.6, 0.6],
+        ["write", "JavaScript", "Protocol Buffers", 1.3, 1.3],
+        ["write", "JavaScript", "the built-in JSON", 0.57, 0.57],
+        ["write", "pure Python", "Protocol Buffers", 0.1, 0.1],
+        ["write", "pure Python", "Python's own JSON", 0.37, 0.37],
+        ["size", "as written", "Protocol Buffers", 0.99, 1],
+        ["size", "as written", "JSON", 2.1, 2.2]] }
+  ];
+  function f(x) { return x >= 10 ? String(Math.round(x)) : String(Math.round(x * 10) / 10); }
+  function span(lo, hi) { return f(lo) == f(hi) ? f(lo) : f(lo) + "–" + f(hi); }
+  function draw(set) {
+    meter.textContent = "";
+    var last = null, ahead = 0, behind = 0, level = 0;
+    set.rows.forEach(function (r) {
+      if (r[0] != last) { var h = document.createElement("span"); h.className = "what"; h.textContent = KIND[r[0]]; meter.appendChild(h); last = r[0]; }
+      var lo = r[3], hi = r[4], mid = Math.sqrt(lo * hi), even = mid > 0.93 && mid < 1.07, size = r[0] == "size";
+      var a = document.createElement("span"), t = document.createElement("span"), i = document.createElement("i"), c = document.createElement("span"), s = document.createElement("small");
+      a.className = "who"; a.textContent = r[1]; s.textContent = "against " + r[2]; a.appendChild(s);
+      t.className = "track"; c.className = "n";
+      var words;
+      if (even) { i.className = "even"; c.textContent = "level"; words = "level"; level++; }
+      else if (mid > 1) { i.className = "ahead"; c.textContent = span(lo, hi) + "× ▶"; words = span(lo, hi) + " times " + (size ? "smaller" : "faster"); ahead++; }
+      else { i.className = "behind"; c.textContent = "◀ " + span(1 / hi, 1 / lo) + "×"; words = span(1 / hi, 1 / lo) + " times " + (size ? "larger" : "slower"); behind++; }
+      if (!even) i.style.width = Math.max(2, Math.min(50, 50 * Math.pow(Math.abs(Math.log10(mid)) / 2, 0.6))) + "%";
+      t.setAttribute("role", "img"); t.setAttribute("aria-label", "Dagr " + words);
+      t.appendChild(i); meter.appendChild(a); meter.appendChild(t); meter.appendChild(c);
+    });
+    say.innerHTML = "<b>" + set.name.charAt(0).toUpperCase() + set.name.slice(1) + ".</b> " + set.about + " Of these " + set.rows.length + " comparisons, Dagr is ahead in " +
+      ahead + ", behind in " + behind + " and level in " + level + '. <a href="' + set.href + '">The source</a> has the numbers and how they were measured.';
+  }
+  SETS.forEach(function (set, n) {
+    var b = document.createElement("button");
+    b.type = "button"; b.textContent = set.name; b.setAttribute("aria-pressed", n == 0);
+    b.addEventListener("click", function () {
+      bar.querySelectorAll("button").forEach(function (o) { o.setAttribute("aria-pressed", o == b); });
+      draw(set);
+    });
+    bar.appendChild(b);
+  });
+  draw(SETS[0]);
+})();
+</script>
+</body>
+</html>

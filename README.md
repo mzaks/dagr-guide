@@ -56,13 +56,20 @@ the `docs` folder of `main`). No build step for the pages themselves.
   zstd) writes `docs/data/compress.js` from the commit log of the Dagr checkout up to a pinned
   commit, as JSON Lines and as a Dagr sink, whole, per record, with dictionaries and in blocks.
   Its first panel is a small matcher in the page, an illustration with no gate.
+- `perf.html` measures in the reader's browser: `python3 tools/build_perf.py` runs `dagr build` on
+  `tools/perf_schema.py`, bundles the generated TypeScript, Dagr's TypeScript runtime and
+  `tools/perf_entry.ts` into `docs/data/perf.js` (esbuild from the Dagr checkout's
+  `targets/typescript/node_modules`), and checks in node that its bytes are the reference writer's
+  and that every task gives the same answer both ways. It needs a Dagr checkout whose TypeScript
+  reader has `{f}At(i)` for node arrays (2026-12-04 or later). The factors in its second panel are copied
+  by hand from the benchmarks it links to.
 - `built.html` shows figures from Dagr's commit history: `python3 tools/build_history.py`
   writes `docs/data/history.js` (dates, commit subjects, model names in co-author lines,
   line counts; no author names or addresses), up to the same pinned commit.
 - `tools.html` shows the real output of Dagr's tools: `python3 tools/build_tools.py` runs
   `dagr build / verify / explain / graph-explorer / sink-explorer / fuzz / git-tools` on
   `tools/tools_schema.py`, writes `docs/data/tools.js` and copies the generated explorer pages
-  and sample files to `docs/demo/`. It needs a Rust toolchain. All three take `--check`.
+  and sample files to `docs/demo/`. It needs a Rust toolchain. All four take `--check`.
 - `why.html` (chapter 1) has two illustrative panels and no gate: they show ideas, not a format.
 - From `flavours.html` on, the bytes on a page are written by Dagr's reference writer and
   explained by `dagr explain`. `tools/build_flavours.py` produces `docs/data/flavours.js`
