@@ -104,6 +104,11 @@
 <p>The writer never waits for anyone. The reader never reports a state that did not exist. What the reader pays is that it may have to try more than once, and under a writer that never pauses it could be kept trying for a while.</p>
 <p>This scheme is safe here for a reason that goes back to the top of the chapter. A torn copy is just wrong numbers, to be thrown away. In a format with pointers a torn copy could contain half a pointer, and following it before the second look at the counter could crash. A SharedBuffer has no pointers.</p>
 
+<h3>What the picture leaves out</h3>
+<p>The reader copies while the writer may be writing, on purpose. Many languages do not allow that with ordinary reads and writes. In C, C++ and Rust, two threads that touch the same memory with no coordination, one of them writing, make the program wrong, whatever is done with the result afterwards, and a compiler may assume it never happens. Throwing the torn copy away does not repair that. The copy itself has to be made of reads and writes that the language allows to race.</p>
+<p>So in the generated code every read and write of the shared memory during a copy is an <em>atomic</em> one of the weakest kind, a word at a time. It costs the same instructions as a plain copy, and the language defines what happens. The writer, for its part, never changes the shared memory field by field. It prepares its changes in a private copy and publishes that between the two steps of the counter, which is the copy the panel shows.</p>
+<p>That holds in every language Dagr generates a SharedBuffer for. It did not always: until late 2026 five of them copied with plain reads and writes, which is how seqlocks are commonly written and which worked in every test. A reader of this guide asked the question, and the generators were changed. Where a tool exists to check it, it was checked: the race detectors of Rust, Go and Odin are silent on the new code, and Rust's reported the old.</p>
+
 <h2>Other ways to share</h2>
 <p>How a region is shared is declared once for the whole region, and it decides what the generated code lets you do. It is not a property of a field, because, as the panel shows, the problem is never one field.</p>
 <table>
@@ -130,7 +135,7 @@
   <p><strong>What these panels are.</strong></p>
   <ul>
     <li><strong>The first uses Dagr's real layout.</strong> The position of every field was computed by Dagr and is only used by the page. The bytes the page writes are read back by Dagr's reference reader in the checks, and the values agree.</li>
-    <li><strong>The second is a simulation.</strong> A web page cannot show you two programs truly running at once, so you play the scheduler. The steps are those of the real scheme. The generated code also takes care of things the picture leaves out, such as the exact guarantees it asks of the processor for each read and write.</li>
+    <li><strong>The second is a simulation.</strong> A web page cannot show you two programs truly running at once, so you play the scheduler. The steps are those of the real scheme. The generated code also takes care of things the picture leaves out, such as the exact guarantees it asks of the processor for each read and write, and what each language allows two threads to do with the same memory.</li>
   </ul>
 </div>
 

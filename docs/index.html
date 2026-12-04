@@ -25,9 +25,10 @@
   <li><strong>A DataSink</strong> is data that keeps arriving: a log, a stream of events, records appended one after another, which can carry signatures, so that a change to its past is noticed.</li>
   <li><strong>A SharedBuffer</strong> is memory that several programs use at once: a fixed layout, read and changed where it lies.</li>
 </ul>
-<p>These are usually three technologies, with three ways of writing a schema and three sets of habits. In Dagr they share one schema language, one generator for the same languages, and one check that a change to a schema is safe. Graphs and sinks also share their rules for bytes and their tools for looking inside and comparing. Dagr is compact and it is fast to read, and other formats are too. What it offers that they do not is this combination.</p>
+<p>These are usually three technologies, with three ways of writing a schema and three sets of habits. In Dagr they share one schema language, one generator for the same languages, and one check that a change to a schema is safe. Graphs and sinks also share their rules for bytes and their tools for looking inside and comparing. Dagr is compact and it is fast to read, and other formats are too. What is unusual about it is the combination.</p>
 <p>This guide explains the ideas such a format is built from, and then what Dagr does with them and why. You do not need to have looked inside a binary format before. If you can read a short Python function, you can read all of it.</p>
 <p>It is a draft: all twenty chapters are written, and none has been through a second reader yet. Start at <a href="why.html">chapter 1</a>, or go straight to what you came for.</p>
+<p>Twenty chapters are a lot if you only want to know whether Dagr is for you. For that, read five: <a href="why.html">1</a> for what it is, <a href="flavours.html">5</a> for its layouts, <a href="evolve.html">16</a> for how a schema changes, <a href="perf.html">18</a> for how fast it is and where it loses, and <a href="tools.html">20</a> for the tools. Add <a href="sink.html">12</a> if you came for streams and <a href="shared.html">15</a> if you came for shared memory.</p>
 <nav class="chapters" aria-label="Chapters" style="margin-top:30px"></nav>
 </main>
 <script src="guide.js"></script>
