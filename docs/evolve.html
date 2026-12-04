@@ -205,7 +205,6 @@ Node("Paint", fields=[
   <p><strong>What these panels are.</strong></p>
   <ul>
     <li><strong>Nothing in them is computed by this page.</strong> A script ran Dagr for every change and layout and stored the results: the bytes from its reference writer, the readings from its reference reader, and the verdicts from the code behind <code>dagr check</code>, printed as that command prints them. The script also confirms that the two agree: where the check passes, both readings are correct.</li>
-    <li><strong>Four rules were added by that script</strong>, because the Python reader it uses is more lenient than the readers Dagr generates: a missing required field without a default is an error, a missing required node is its prefab, a packed reader steps over fields it does not know, and a number has the width of the reader's type.</li>
     <li><strong>Each change is shown with a value chosen to make it visible.</strong> Many breaking changes work for most values and fail for some.</li>
     <li><strong>The receipt is a real one</strong>, for a library with no target language, so its list of generated files is empty.</li>
   </ul>
@@ -239,7 +238,7 @@ Node("Paint", fields=[
 <script>
 function hexOf(byte) { return (byte < 16 ? "0" : "") + byte.toString(16); }
 function spaced(hex) { return hex.replace(/(..)(?=.)/g, "$1 "); }
-function show(v) { return v === null || v === undefined ? "absent" : typeof v == "string" ? "\"" + v + "\"" : String(v); }
+function show(v) { return v === null || v === undefined ? "absent" : typeof v != "string" ? String(v) : v[0] == "#" ? v.slice(1) : "\"" + v + "\""; }
 
 // One change to the schema: what both versions write, what each reads, what the check says.
 (function () {
@@ -270,7 +269,7 @@ function show(v) { return v === null || v === undefined ? "absent" : typeof v ==
   };
   function reading(who, r) {
     var li = document.createElement("li"), text;
-    if (r.error) { li.className = "no"; text = "fails: " + r.error.replace("the reader gives up: outsideOfBuffer", "it is led to a place outside the buffer").replace("the reader gives up: ", ""); }
+    if (r.error) { li.className = "no"; text = "fails: " + (r.error == "outsideOfBuffer" ? "it is led to a place outside the buffer" : r.error.replace(/'/g, "\"")); }
     else {
       li.className = r.verdict == "ok" ? "ok" : "no";
       text = (r.verdict == "ok" ? "reads " : "reads, with no error, something that was never written: ") +

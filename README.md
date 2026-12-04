@@ -50,7 +50,8 @@ the `docs` folder of `main`). No build step for the pages themselves.
 - `evolve.html` shows what schema changes do. It computes nothing: `python3 tools/build_evolve.py`
   writes `docs/data/evolve.js` from Dagr's reference writer and reader and the code behind
   `dagr check` (schemas in `tools/evolve_schema.py`), and asserts that the readings and the
-  verdicts agree. `--check` says whether the committed file is still what Dagr gives.
+  verdicts agree. It needs a Dagr checkout from 2026-12-04 or later (the reference reader's
+  handling of other schema versions). `--check` says whether the committed file is still what Dagr gives.
 - `why.html` (chapter 1) has two illustrative panels and no gate: they show ideas, not a format.
 - From `flavours.html` on, the bytes on a page are written by Dagr's reference writer and
   explained by `dagr explain`. `tools/build_flavours.py` produces `docs/data/flavours.js`

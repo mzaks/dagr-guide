@@ -217,7 +217,7 @@ var EVOLVE = {
   },
   "frozen/add-required": {
    "backward": {
-    "error": "the reader gives up: outsideOfBuffer",
+    "error": "outsideOfBuffer",
     "verdict": "error"
    },
    "bump": "major",
@@ -276,7 +276,7 @@ var EVOLVE = {
   },
   "frozen/add-required-default": {
    "backward": {
-    "error": "the reader gives up: outsideOfBuffer",
+    "error": "outsideOfBuffer",
     "verdict": "error"
    },
    "bump": "major",
@@ -409,7 +409,7 @@ var EVOLVE = {
   },
   "frozen/change-type": {
    "backward": {
-    "error": "the reader gives up: outsideOfBuffer",
+    "error": "outsideOfBuffer",
     "verdict": "error"
    },
    "bump": "major",
@@ -613,13 +613,13 @@ var EVOLVE = {
   },
   "frozen/insert": {
    "backward": {
-    "error": "the reader gives up: outsideOfBuffer",
+    "error": "outsideOfBuffer",
     "verdict": "error"
    },
    "bump": "major",
    "check": "  Shop: WIRE BREAK \u2014 ChangedFieldType: Node 'Product': field 'price' changed type\n  Shop: API minor\n      [minor] added_field Product.sku\n==> required bump: major",
    "forward": {
-    "error": "the reader gives up: outsideOfBuffer",
+    "error": "outsideOfBuffer",
     "verdict": "error"
    },
    "new": [
@@ -655,13 +655,13 @@ var EVOLVE = {
   },
   "frozen/optional-to-required": {
    "backward": {
-    "error": "the reader gives up: outsideOfBuffer",
+    "error": "outsideOfBuffer",
     "verdict": "error"
    },
    "bump": "major",
    "check": "  Shop: WIRE BREAK \u2014 IncompatibleFieldOptions: Node 'Product': field 'note' has incompatible options change\n  Shop: API major\n      [major] changed_field_requiredness Product.note\n==> required bump: major",
    "forward": {
-    "error": "the reader gives up: outsideOfBuffer",
+    "error": "outsideOfBuffer",
     "verdict": "error"
    },
    "new": [
@@ -694,13 +694,13 @@ var EVOLVE = {
   },
   "frozen/remove": {
    "backward": {
-    "error": "the reader gives up: outsideOfBuffer",
+    "error": "outsideOfBuffer",
     "verdict": "error"
    },
    "bump": "major",
    "check": "  Shop: WIRE BREAK \u2014 RemovedField: Node 'Product': field 'note' was removed\n  Shop: API major\n      [major] removed_field Product.note\n==> required bump: major",
    "forward": {
-    "error": "the reader gives up: outsideOfBuffer",
+    "error": "outsideOfBuffer",
     "verdict": "error"
    },
    "new": [
@@ -829,7 +829,7 @@ var EVOLVE = {
    "bump": "major",
    "check": "  Shop: WIRE BREAK \u2014 RequiredToOptionalBreaksOldReaders: Node 'Product': required field 'price' was relaxed to optional \u2014 new writers may omit it, but old readers treat it as required-without-default and fail on its absence (forward break)\n  Shop: API major\n      [major] changed_field_requiredness Product.price\n==> required bump: major",
    "forward": {
-    "error": "the reader gives up: outsideOfBuffer",
+    "error": "outsideOfBuffer",
     "verdict": "error"
    },
    "new": [
@@ -885,7 +885,7 @@ var EVOLVE = {
    "bump": "major",
    "check": "  Shop: WIRE BREAK \u2014 AddedDefaultBreaksOldReaders: Node 'Product': required field 'price' gained default int_val(0) \u2014 new writers elide the field when it equals the default, which old (default-less) readers cannot synthesize (forward break)\n  Shop: API minor\n      [minor] changed_field_default Product.price\n==> required bump: major",
    "forward": {
-    "error": "the required field \"price\" is missing",
+    "error": "required field 'price' of Product is missing",
     "verdict": "error"
    },
    "new": [
@@ -999,7 +999,7 @@ var EVOLVE = {
   },
   "packed/add-required": {
    "backward": {
-    "error": "the required field \"currency\" is missing",
+    "error": "required field 'currency' of Product is missing",
     "verdict": "error"
    },
    "bump": "major",
@@ -1235,8 +1235,25 @@ var EVOLVE = {
    "bump": "major",
    "check": "  Shop: WIRE BREAK \u2014 ChangedFieldType: Node 'Product': field 'price' changed type\n  Shop: API major\n      [major] changed_field_type Product.price\n==> required bump: major",
    "forward": {
-    "error": "\"price\" is 5000000000, which does not fit the reader's 32-bit number",
-    "verdict": "error"
+    "fields": [
+     [
+      "name",
+      "tea"
+     ],
+     [
+      "price",
+      705032704
+     ],
+     [
+      "unit",
+      "box"
+     ],
+     [
+      "note",
+      "loose"
+     ]
+    ],
+    "verdict": "wrong"
    },
    "new": [
     "\"name\"  >> t.utf8 >> required",
@@ -1416,13 +1433,13 @@ var EVOLVE = {
   },
   "packed/insert": {
    "backward": {
-    "error": "the reader gives up: outsideOfBuffer",
+    "error": "outsideOfBuffer",
     "verdict": "error"
    },
    "bump": "major",
    "check": "  Shop: WIRE BREAK \u2014 ChangedFieldType: Node 'Product': field 'price' changed type\n  Shop: API minor\n      [minor] added_field Product.sku\n==> required bump: major",
    "forward": {
-    "error": "the reader gives up: outsideOfBuffer",
+    "error": "outsideOfBuffer",
     "verdict": "error"
    },
    "new": [
@@ -1458,7 +1475,7 @@ var EVOLVE = {
   },
   "packed/optional-to-required": {
    "backward": {
-    "error": "the required field \"note\" is missing",
+    "error": "required field 'note' of Product is missing",
     "verdict": "error"
    },
    "bump": "major",
@@ -1679,7 +1696,7 @@ var EVOLVE = {
    "bump": "major",
    "check": "  Shop: WIRE BREAK \u2014 RequiredToOptionalBreaksOldReaders: Node 'Product': required field 'price' was relaxed to optional \u2014 new writers may omit it, but old readers treat it as required-without-default and fail on its absence (forward break)\n  Shop: API major\n      [major] changed_field_requiredness Product.price\n==> required bump: major",
    "forward": {
-    "error": "the required field \"price\" is missing",
+    "error": "required field 'price' of Product is missing",
     "verdict": "error"
    },
    "new": [
@@ -1735,7 +1752,7 @@ var EVOLVE = {
    "bump": "major",
    "check": "  Shop: WIRE BREAK \u2014 AddedDefaultBreaksOldReaders: Node 'Product': required field 'price' gained default int_val(0) \u2014 new writers elide the field when it equals the default, which old (default-less) readers cannot synthesize (forward break)\n  Shop: API minor\n      [minor] changed_field_default Product.price\n==> required bump: major",
    "forward": {
-    "error": "the required field \"price\" is missing",
+    "error": "required field 'price' of Product is missing",
     "verdict": "error"
    },
    "new": [
@@ -1849,7 +1866,7 @@ var EVOLVE = {
   },
   "regular/add-required": {
    "backward": {
-    "error": "the required field \"currency\" is missing",
+    "error": "required field 'currency' of Product is missing",
     "verdict": "error"
    },
    "bump": "major",
@@ -2069,7 +2086,7 @@ var EVOLVE = {
      ],
      [
       "price",
-      8359560603601207746
+      "#8359560603601207746"
      ],
      [
       "unit",
@@ -2283,13 +2300,13 @@ var EVOLVE = {
   },
   "regular/insert": {
    "backward": {
-    "error": "the reader gives up: outsideOfBuffer",
+    "error": "outsideOfBuffer",
     "verdict": "error"
    },
    "bump": "major",
    "check": "  Shop: WIRE BREAK \u2014 ChangedFieldType: Node 'Product': field 'price' changed type\n  Shop: API minor\n      [minor] added_field Product.sku\n==> required bump: major",
    "forward": {
-    "error": "the reader gives up: outsideOfBuffer",
+    "error": "outsideOfBuffer",
     "verdict": "error"
    },
    "new": [
@@ -2325,7 +2342,7 @@ var EVOLVE = {
   },
   "regular/optional-to-required": {
    "backward": {
-    "error": "the required field \"note\" is missing",
+    "error": "required field 'note' of Product is missing",
     "verdict": "error"
    },
    "bump": "major",
@@ -2546,7 +2563,7 @@ var EVOLVE = {
    "bump": "major",
    "check": "  Shop: WIRE BREAK \u2014 RequiredToOptionalBreaksOldReaders: Node 'Product': required field 'price' was relaxed to optional \u2014 new writers may omit it, but old readers treat it as required-without-default and fail on its absence (forward break)\n  Shop: API major\n      [major] changed_field_requiredness Product.price\n==> required bump: major",
    "forward": {
-    "error": "the required field \"price\" is missing",
+    "error": "required field 'price' of Product is missing",
     "verdict": "error"
    },
    "new": [

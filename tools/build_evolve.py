@@ -4,12 +4,8 @@ tools/evolve_schema.py and every layout, what each version writes, what each ver
 from the other's bytes, and what Dagr's compatibility check says. The page computes none of it.
 
 Everything comes from Dagr: the bytes from its reference writer, the readings from its
-reference reader, the verdicts from the code behind `dagr check`. Three rules of the
-specification are applied here because the Python reference reader does not have them:
-  - a required field with no default that is missing is an error (spec/14 §4);
-  - a required reference whose default is a prefab reads as that prefab (spec/14 §4);
-  - a packed node's fields beyond the reader's schema are stepped over (spec/07);
-  - a number has the width of the reader's type (Python's own numbers have none).
+reference reader, the verdicts from the code behind `dagr check`. The script adds one thing of
+its own: it asserts that the readings and the verdicts tell the same story.
 
     python3 tools/build_evolve.py [--dagr ~/dev/RethinkingDagr] [--check]
 """
@@ -32,53 +28,25 @@ def build():
     from dagr.runtime.dagr_model import DagrNode
     from dagr.runtime.dagr_restore import restore
     from dagr.runtime.dagr_serialize import serialize
-    from dagr.runtime.dagr_writer import encode_leb
-    from dagr.runtime.dagr_reader import read_leb
 
     def fields_of(g, node="Product"):
         return next(n for n in g.node_types if n.name == node).fields
 
-    def without_unknown_tail(data, known):
-        """A packed root as a reader with `known` fields takes it: tags only go up, so the
-        fields it does not know are the end of the block, and it steps over them."""
-        block, p = read_leb(data, 1)
-        end, start = p + block, p
-        while p < end:
-            tag, q = read_leb(data, p)
-            if (tag >> 1) >= known:
-                return data[:1] + encode_leb(p - start) + data[start:p]
-            # step over this field with the reference reader's own rules: easier to re-read
-            # the whole block below than to duplicate them, so find the next tag by trial.
-            for stop in range(q, end + 1):
-                try:
-                    restore(reader_graph[0], data[:1] + encode_leb(stop - start) + data[start:stop])
-                except Exception:
-                    continue
-                p = stop
-                break
-            else:
-                return data
-        return data
-
-    reader_graph = [None]
-
-    def read(g, data, layout):
-        """What a program built from `g` gets from `data`: {"fields": [[name, text]]} or {"error"}."""
-        fs = fields_of(g)
+    def read(g, data):
+        """What a program built from `g` gets from `data`: {"fields": [[name, value]]} or {"error"}."""
         try:
-            if layout == "packed":
-                reader_graph[0] = g
-                data = without_unknown_tail(data, len(fs))
             got = restore(g, data).fields
         except Exception as e:
-            return {"error": "the reader gives up: " + (str(e) or type(e).__name__)}
-        for f in fs:
-            if got.get(f.name) is None and f.options.is_required and f.default is None:
-                return {"error": "the required field \"%s\" is missing" % f.name}
-        for f in fs:                                         # Python's numbers have no width; a generated reader's do
-            if f.type == es.t.u32 and isinstance(got.get(f.name), int) and got[f.name] >= 2 ** 32:
-                return {"error": "\"%s\" is %d, which does not fit the reader's 32-bit number" % (f.name, got[f.name])}
-        return {"fields": [[f.name, got.get(f.name)] for f in fs]}
+            return {"error": str(e) or type(e).__name__}
+        return {"fields": [[f.name, got.get(f.name)] for f in fields_of(g)]}
+
+    def shown_as(result, verdict):
+        """For the page: a whole number too large for JavaScript goes as "#digits"."""
+        out = dict(result, verdict=verdict)
+        if "fields" in out:
+            out["fields"] = [[n, "#%d" % v if isinstance(v, int) and not isinstance(v, bool) and abs(v) >= 2 ** 53 else v]
+                             for n, v in out["fields"]]
+        return out
 
     def expected(reader, writer, value):
         """What the reader should get, field by field (a field is its position): the value
@@ -114,7 +82,7 @@ def build():
                 _print_report(report)
             wire = report["schemas"]["Shop"].get("wire")
             wire = wire if isinstance(wire, dict) else None
-            backward, forward = read(new, old_bytes, layout), read(old, new_bytes, layout)
+            backward, forward = read(new, old_bytes), read(old, new_bytes)
             b, f = judge(backward, new, old, old_value), judge(forward, old, new, new_value)
             # The check and the readings must tell one story.
             if not wire:
@@ -126,9 +94,9 @@ def build():
                 assert (b, f) != ("ok", "ok") or cid in ("remove",) or layout == "frozen", (layout, cid, "a break that no reading shows")
             entries[layout + "/" + cid] = {
                 "old": [s for s, _ in es.V1], "new": [s for s, _ in v2],
-                "oldValue": old_value, "newValue": new_value,
+                "oldValue": old_value, "newValue": new_value,   # (5,000,000,000 is within JavaScript's whole numbers)
                 "oldBytes": old_bytes.hex(), "newBytes": new_bytes.hex(),
-                "backward": dict(backward, verdict=b), "forward": dict(forward, verdict=f),
+                "backward": shown_as(backward, b), "forward": shown_as(forward, f),
                 "wire": wire["error"] if wire else None, "quiet": bool(wire) and (b, f) == ("ok", "ok"), "bump": report["required_bump"],
                 "check": shown.getvalue().rstrip("\n"),
             }
@@ -147,14 +115,14 @@ def build():
     older = serialize(before, DagrNode("Paint", {"label": "sky"}))
     got = restore(art, older).fields
     assert got["opacity"] == 1.0 and got["label"] == "sky"
-    assert got.get("color") is None                        # the reference reader stops here; spec/14 §4 says: the prefab
-    prefab = next(n for n in art.node_types if n.name == "Color").prefabs["black"]
+    black = dict(got["color"].fields)                       # nothing was stored: the reader built the prefab
+    assert tuple(black[k] for k in "rgba") == es.COLORS["black"]
 
     receipt = build_receipt(library_to_ir("Shop", [es.product("packed")], wire_format_version=1),
                             tool_version="dagr 2026.11.9", generated_at="2026-12-04T09:00:00Z", command="dagr build")
     return {"layouts": list(es.LAYOUTS), "changes": [[c[0], c[1]] for c in es.CHANGES], "entries": entries,
             "paints": paints, "paintBefore": older.hex(),
-            "black": {k: v._payload for k, v in prefab.items()}, "receipt": receipt}
+            "black": black, "receipt": receipt}
 
 
 def main():
