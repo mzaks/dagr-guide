@@ -46,7 +46,7 @@
 
 <h3>Cap'n Proto: no table at all</h3>
 <p>Select Cap'n Proto. There is no table. A record is a block of numbers followed by a block of pointers, and which bytes hold which field is fixed by the schema, as in the bare struct of chapter 3. Everything is measured in words of eight bytes: the numbers are padded to a whole word, a pointer is a whole word, the text is padded to whole words.</p>
-<p>Untick <code>score</code>. Nothing gets smaller. A field has its place whether it is set or not, and an unset field is zeros. Cap'n Proto's answer to all those zeros is a simple compression of its own, called packing, which the panel shows as a second size. The packed form is for storing and sending. It has to be unpacked again before anything can be read from it in place.</p>
+<p>Untick <code>score</code>. Nothing gets smaller. A field has its place whether it is set or not, and an unset field is zeros. Cap'n Proto's answer to all those zeros is a simple compression of its own, called packing, which the panel shows as a second size. It has nothing to do with Dagr's packed layout: it squeezes the zeros out of bytes that are already written. The packed form is for storing and sending. It has to be unpacked again before anything can be read from it in place.</p>
 
 <h3>Dagr, regular: the table, without the fixed widths</h3>
 <p>Select Dagr. The idea is FlatBuffers': a table that says where each field is. The difference is in the table and the pointers: neither has a fixed width, and each is as small as it can be. Numbers keep the width of their type.</p>
@@ -85,7 +85,7 @@
   <li><strong>The table is shared.</strong> In FlatBuffers and in Dagr, records with the same fields present all point at one table. A thousand people cost one table, not a thousand.</li>
   <li><strong>What is left is paid per record.</strong> Pointers, padding, lengths. With fixed widths that comes to more than the data itself. With Dagr's it is somewhat less than half as much again.</li>
   <li><strong>Leaving a field out.</strong> Choose "every second person has no score". FlatBuffers and Dagr shrink: those people get a second table and a shorter record. Plain Cap'n Proto does not change by a byte.</li>
-  <li><strong>Packing closes most of the gap.</strong> Packed Cap'n Proto comes close to Dagr's regular layout here. The difference is in what you can do with the bytes: Dagr's are read as they are, the packed ones are unpacked first.</li>
+  <li><strong>Packing closes most of the gap.</strong> Cap'n Proto with its packing comes close to Dagr's regular layout here. The difference is in what you can do with the bytes: Dagr's are read as they are, Cap'n Proto's are unpacked first.</li>
 </ul>
 
 <h2>Where a pointer can go</h2>

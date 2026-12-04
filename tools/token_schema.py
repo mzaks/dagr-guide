@@ -12,7 +12,7 @@ TOKEN = DataGraph("Token", root_type=t.ref("Claims"), node_types=[
         "expiresAt" >> t.u64 >> required,
         "scopes"    >> t.utf8.array >> required,
     ], packed=True),
-], header=Node("Seal", fields=[
+], header=Node("Signature", fields=[
     "algorithm" >> t.utf8 >> required,
     "keyId"     >> t.utf8 >> required,
     "signature" >> t.data >> required,

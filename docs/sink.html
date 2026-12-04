@@ -29,7 +29,7 @@
     Node("Purchase", fields=["item" >> t.utf8 >> required, "cents" >> t.u32 >> required]),
 ])</pre>
 
-<p>Each record is written as three things: <span class="key k-shape">which kind</span> it is, <span class="key k-size">how long</span> it is, and its fields as a packed node from <a href="packed.html">chapter 6</a>. Add some records below and look at what the stream becomes.</p>
+<p>Earlier chapters used "record" loosely, for any node. In a sink it is a precise word: a node with its kind and its length in front. Each record is written as three things: <span class="key k-shape">which kind</span> it is, <span class="key k-size">how long</span> it is, and its fields as a packed node from <a href="packed.html">chapter 6</a>. Add some records below and look at what the stream becomes.</p>
 
 <div class="play" id="stream">
   <div class="bar">

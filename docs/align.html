@@ -88,7 +88,7 @@
 <p>Your half is usually easy. A file mapped into memory by the operating system starts on a page boundary, and a page is thousands of bytes, a multiple of every boundary Dagr offers. Memory allocators can be asked for an aligned block. The case that goes wrong is a buffer copied to wherever was convenient.</p>
 
 <h3>A buffer inside something else</h3>
-<p>Often a buffer is not alone. It arrives behind a few bytes of someone else's framing: a message length, a protocol's header. The receiver aligns the whole message, and the Dagr buffer begins a few bytes in. Every list in it is then off by exactly those bytes.</p>
+<p>Often a buffer is not alone. It arrives inside someone else's envelope, behind a few bytes that are not Dagr's: a message length, a protocol's own fields. The receiver aligns the whole message, and the Dagr buffer begins a few bytes in. Every list in it is then off by exactly those bytes.</p>
 <p>Set "bytes in front of the buffer" to 5 or 12 in the panel. The writer can be told how many bytes will precede the buffer, and it shifts its padding so that the readings are aligned <em>where they will actually be</em>. The bytes on the wire differ only in padding. A reader is not told and does not need to be.</p>
 
 <h2>What you get for it</h2>
@@ -103,7 +103,7 @@
 <ul>
   <li><strong>Only regular and frozen nodes.</strong> In a packed node the request is ignored, because packed data is sized by its values and has no fixed places.</li>
   <li><strong>Only lists of plain numbers, text, and bytes.</strong> A list of nodes or of optional values has no single block to align.</li>
-  <li><strong>Not in a DataSink's records</strong>, which are always packed. And the allowance for bytes in front of the buffer does not yet extend to a graph that has a header.</li>
+  <li><strong>Not in a DataSink's records</strong>, which are always packed. And the allowance for bytes in front of the buffer does not yet extend to a graph that has a header of the kind in <a href="token.html">chapter 11</a>.</li>
   <li><strong>The numbers are little-endian.</strong> Every common processor and graphics card today is too.</li>
 </ul>
 <p>When a list is not aligned, nothing is lost but the last step: a plain list of numbers is still one block, and the readers copy it out in a single move instead of number by number.</p>

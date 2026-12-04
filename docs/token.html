@@ -56,7 +56,7 @@
 <p>The Dagr token is binary. If it has to travel where only text can, in a web request's header for example, it needs base64 too, once, over the whole token. The panel shows that size as well, because that is the fair comparison there.</p>
 
 <h2>Where the signature goes</h2>
-<p>Every Dagr buffer in this guide has started with a framing byte, and until now it was a dull one. Its two lowest bits say what follows. One of them means: <em>before the data, there is a header</em>.</p>
+<p>Every Dagr buffer in this guide has started with a framing byte, and until now it was a dull one. Its two lowest bits say what follows. One of them means: <em>before the data, there is a header</em>. This is a header for the whole buffer, and not the byte or two in front of a union's value that <a href="kinds.html">chapter 8</a> called by the same name.</p>
 <p>Point at the first bytes of the Dagr token above. After the <span class="key k-frame">framing</span> comes the header, a small packed node with a length in front, and after the header come the claims, exactly as they would be without one.</p>
 
 <pre class="code" data-lang="python">TOKEN = DataGraph("Token", root_type=t.ref("Claims"),
@@ -69,7 +69,7 @@
             "scopes"    >> t.utf8.array >> required,
         ], packed=True),
     ],
-    header=Node("Seal", fields=[
+    header=Node("Signature", fields=[
         "algorithm" >> t.utf8 >> required,
         "keyId"     >> t.utf8 >> required,
         "signature" >> t.data >> required,
