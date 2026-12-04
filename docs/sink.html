@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DataSink: data that keeps arriving</title>
-<meta name="description" content="A log, a stream of events, a journal: data that is never finished. A Dagr DataSink is a stream of records, each saying what it is and how long, that can be appended to forever, read by old programs, cut short by a crash, and walked from the end. The twelfth chapter of a guide to Dagr.">
+<meta name="description" content="A log, a stream of events, a journal: data that is never finished. A Dagr DataSink is a stream of records, each saying what it is and how long, that can be appended to forever, read by old programs, cut short by a crash, and, if declared so, walked from the end. The twelfth chapter of a guide to Dagr.">
 <link rel="icon" href="logo.png" type="image/png">
 <link rel="stylesheet" href="guide.css">
 </head>
@@ -62,7 +62,7 @@
 <p>The price is that records cannot refer to each other. There is no pointer from one event to an earlier one, and so no sharing and no cycles across records. If events belong together, they say so the way rows in a table do, with an id.</p>
 
 <h2>Growing the stream's schema</h2>
-<p>A log outlives the program that started it, so the rules for change matter more here than anywhere. <a href="evolve.html">Chapter 16</a> has the whole subject; these are the ones for a stream.</p>
+<p>A log outlives the program that started it, so the rules for change matter more here than anywhere. <a href="evolve.html">Chapter 16</a> has the general rules; these are the ones for a stream.</p>
 <ul>
   <li><strong>A new kind of record goes at the end of the list.</strong> A kind is identified by its position in the schema's list, exactly like a field in a packed node. Old readers step over it.</li>
   <li><strong>A new field goes at the end of its record.</strong> Old readers ignore it and keep it, as in chapter 6.</li>

@@ -34,7 +34,7 @@
 <p>The format decides which of those jobs can be left out. This is decided when the format is designed, and no later cleverness changes it.</p>
 <ul>
   <li><strong>A length in front lets a reader step over.</strong> Text formats mark the end of a thing with a character, so the only way to find the end is to look at everything before it. To reach the last field of a JSON document, every character of the document has to be examined.</li>
-  <li><strong>A table lets a reader jump.</strong> A regular node (<a href="tables.html">chapter 7</a>) starts with a table of where its fields are. Reading one field is two steps, however many fields there are.</li>
+  <li><strong>A table lets a reader jump.</strong> A regular node (<a href="tables.html">chapter 7</a>) points to a table of where its fields are. Reading one field is two steps, however many fields there are.</li>
   <li><strong>Numbers that are already numbers need no converting.</strong> Four bytes in the processor's own order are read with one instruction (<a href="numbers.html">chapter 2</a>).</li>
   <li><strong>Data that can be used where it lies needs no objects.</strong> A Dagr reader can hand out a small view that points into the buffer. Nothing is copied, and nothing is allocated, until the program asks for a value.</li>
   <li><strong>Checks done at each read need no pass over everything.</strong> A reader that tests every position as it uses it never has to verify a part of the message it does not look at.</li>
@@ -85,7 +85,7 @@
 <p>The way to get the speed back is the way every fast Python library takes: do the work in compiled code, and let Python call it. For Dagr that means the generated Rust behind a thin Python layer. In the signed-token project below, the pure Python version checks a token several times more slowly than the usual Python JWT library. The same token checked through Rust is nearly three times faster than that library. Dagr can also generate such a library itself, for reading graphs and sinks into the column tables that Python's data tools work on. A general Python interface over generated Rust, for any schema, does not exist yet.</p>
 
 <h2>Where Dagr stands</h2>
-<p>Below are six sets of measurements. Four come from projects that put Dagr to work on something real, one is Dagr's own benchmark, and one is run by somebody else. Each bar is a factor: how many times faster or smaller Dagr was than the thing it was compared with, or how many times slower or larger.</p>
+<p>Below are six sets of measurements. Two are Dagr's own benchmark, in Rust and in C++ and Java. Three come from projects that put Dagr to work on something real, and one is run by somebody else. Each bar is a factor: how many times faster or smaller Dagr was than the thing it was compared with, or how many times slower or larger.</p>
 
 <div class="play" id="stand">
   <div class="bar"></div>
@@ -100,8 +100,8 @@
 <ul>
   <li><strong>Reading in place is where Dagr is far ahead.</strong> When a program keeps the buffer and reads what it needs, Dagr is ahead of formats that must be decoded first by a factor between a few and nearly a hundred, in every compiled language measured. This is structure: the work that was left out was most of the work.</li>
   <li><strong>Turning everything into objects is not.</strong> When every value is copied out into the program's own records, Dagr is somewhere between a little behind and a little ahead of Protocol Buffers, depending on the language. A program that receives Dagr and immediately converts it to its own structures has gained nothing, and in some cases has lost. The telemetry project found exactly this: the standard collector passes its own structures between its parts, so inside it the fast reads cannot happen.</li>
-  <li><strong>Writing is about level.</strong> With the direct builder Dagr is somewhat ahead of Protocol Buffers in Rust and C++, level in Java, and behind in Go when the data starts out as Protocol Buffers' own structures. Through the arena, which exists so that a graph can be changed, it is behind.</li>
-  <li><strong>Against JSON it is ahead on everything, except in JavaScript.</strong> Several times faster to write, ten or more times faster to read, and less than half the size. In JavaScript the built-in JSON wins the whole-message tasks, as you measured.</li>
+  <li><strong>Writing is about level.</strong> With the direct builder, which writes the plain values of <a href="graphs.html">chapter 4</a> with no arena behind them, Dagr is somewhat ahead of Protocol Buffers in Rust and C++. In Java it is level for whole messages and clearly behind for a stream of small records. It is behind in Go when the data starts out as Protocol Buffers' own structures. Through the arena, which exists so that a graph can be changed, it is behind.</li>
+  <li><strong>Against JSON it is ahead on everything in the compiled languages.</strong> Several times faster to write, ten or more times faster to read, and about half the size before compression. In JavaScript the built-in JSON wins the whole-message tasks, as you measured, and in pure Python it wins everything but size.</li>
   <li><strong>The formats that are memory written down read faster.</strong> FlatBuffers and rkyv, read without checking, are several times to tens of times faster than Dagr at fetching a field, because there is nothing to decode at all. They are larger, and when the bytes are not trusted they need a checking pass first that costs more than Dagr's whole read.</li>
   <li><strong>Size is level with Protocol Buffers</strong>, within a few percent either way, and after compression nearly everything is level with everything (<a href="compress.html">chapter 17</a>).</li>
   <li><strong>Pure Python is slow</strong>, by a factor of several against Python's C-backed libraries and more against the fastest.</li>
@@ -141,7 +141,7 @@
   <li>In the "add up everyone's age" task the JSON side reads every name. Is there any way to write that task, using <code>JSON.parse</code>, that does not?</li>
   <li>If you have a second browser, measure there too. Which results change most, and are they the JSON ones or the Dagr ones? Why might that be?</li>
   <li>In the second panel, find a task where Dagr is ahead in one language and behind in another. Which of the three sources explains it?</li>
-  <li>The telemetry project's fastest read is "open": about twenty nanoseconds, however large the message. What has a reader done after that time, and what has it not done?</li>
+  <li>In the telemetry set, reading one span out of 500 is much further ahead than visiting all of them. What has the reader not done in the first case that a decoder always does?</li>
   <li>A service receives a message, changes one field and sends it on. Which of the measurements here tells you most about how Dagr would do, and which tells you least?</li>
 </ol>
 

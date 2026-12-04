@@ -62,7 +62,7 @@
   <li><strong>Small messages gain little.</strong> A compressor learns from what came before, and a message of a hundred bytes has almost no before. Compressed alone, it can come out longer than it went in.</li>
   <li><strong>Addresses.</strong> This is the cost that matters most to this guide, and the rest of the chapter is about it.</li>
 </ul>
-<p>Much of what the earlier chapters built depends on knowing where a thing is. A pointer says how many bytes away its target lies. A reader follows it and touches nothing else, which is how three fields are read out of a large file. A <a href="sink.html">sink</a> can be read from its end. A file can be mapped into memory and used where it lies.</p>
+<p>Much of what the earlier chapters built depends on knowing where a thing is. A pointer says how many bytes away its target lies. A reader follows it and touches nothing else, which is how three fields are read out of a large file. A doubly-linked <a href="sink.html">sink</a> can be read from its end. A file can be mapped into memory and used where it lies.</p>
 <p>A compressed file has none of this. The byte you want is somewhere in the output of the decompressor, and the only way to reach it is to decompress everything before it. Whatever the format inside could do, the reader's work now grows with the size of the file.</p>
 
 <h2>How much does it save? One real log</h2>
@@ -105,7 +105,7 @@
 
 <h3>A long conversation, opened at its end</h3>
 <p>The second experiment stored the conversation threads of an AI assistant inside a code editor. A thread is a sink: each message is appended, and a long one runs to megabytes of text. Text compresses well, so the stored thread was compressed, as one piece.</p>
-<p>Measuring showed where the time went when a thread was opened. The editor shows the last screen of messages. The sink can be read from its end, so decoding those few messages took almost no time. Nearly all of the time was the decompressor working through the whole thread to reach them.</p>
+<p>Measuring showed where the time went when a thread was opened. The editor shows the last screen of messages. The sink was doubly linked, which lets it be read from its end, so decoding those few messages took almost no time. Nearly all of the time was the decompressor working through the whole thread to reach them.</p>
 <p>The cure is to compress in <strong>blocks</strong>. The records are grouped, around a hundred kilobytes at a time, and each group is compressed on its own, with its length in front. A reader that wants the end of the thread reads the last block and decompresses only that.</p>
 <p>The panel below does this to the log from before. Choose how many records go into a block.</p>
 

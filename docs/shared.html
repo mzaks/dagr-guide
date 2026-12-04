@@ -20,7 +20,7 @@
 <main>
 
 <h2>Why none of the earlier layouts will do</h2>
-<p>Dagr's graphs are compact because values take only the room they need. That is exactly what makes them impossible to change in place. If a counter goes from 100 to 100,000 its LEB128 form grows by two bytes, and everything after it would have to move, and every pointer across it would be wrong.</p>
+<p>Dagr's graphs are compact because lengths and pointers, and in packed nodes numbers too, take only the room they need. That is exactly what makes them impossible to change in place. If a counter goes from 100 to 100,000 its LEB128 form grows by two bytes, and everything after it would have to move, and every pointer across it would be wrong.</p>
 <p>Changing a value where it lies takes the opposite design: <strong>every field at a fixed place, with a fixed size</strong>, known before the program runs. Dagr's third container, the SharedBuffer, is that.</p>
 
 <pre class="code" data-lang="python">Status = SharedBuffer("Status", root_type="Machine", node_types=[
@@ -33,6 +33,7 @@
     ]),
 ])</pre>
 
+<p>The node is marked frozen because a shared buffer needs what frozen promises: a layout that never changes. Its bytes follow the rules of this chapter, though, and not those of the frozen layout in <a href="flavours.html">chapter 5</a>.</p>
 <p>That schema is 32 bytes, always. Change the values below and watch which bytes change.</p>
 
 <div class="play" id="region">
@@ -143,7 +144,7 @@
 </ol>
 
 <h2>What comes next</h2>
-<p>Every chapter so far assumed that the writer and the reader have the same schema. A SharedBuffer depends on that completely. Everywhere else there is room for a schema to change while old data and old programs are still around. <a href="evolve.html">Chapter 16</a> is about how much room, and about the tool that watches it.</p>
+<p>Most of this guide assumed that the writer and the reader have the same schema. A SharedBuffer depends on that completely. Everywhere else there is room for a schema to change while old data and old programs are still around. <a href="evolve.html">Chapter 16</a> is about how much room, and about the tool that watches it.</p>
 
 <nav class="chapters" data-here="shared.html" aria-label="Chapters"></nav>
 </main>

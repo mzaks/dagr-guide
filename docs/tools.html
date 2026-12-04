@@ -41,7 +41,7 @@
   <div class="say" aria-live="polite"></div>
 </div>
 
-<p>You have used this tool already. The coloured bytes in <a href="graphs.html">chapter 4</a> came from it.</p>
+<p>You have used this tool already. The coloured bytes in chapters <a href="graphs.html">4</a> and <a href="flavours.html">5</a> came from it.</p>
 <ul>
   <li><strong>Nothing is left unexplained.</strong> The tool's own test is that its records cover the buffer completely, padding included. A byte it could not account for would be a defect, in the file or in the tool.</li>
   <li><strong>It is the specification, applied.</strong> When two implementations disagree about a byte, this is where the argument is settled: here is the byte, and here is the rule that says what it is.</li>
@@ -129,7 +129,7 @@
   <li><strong>A sink</strong>, for records that keep arriving (chapters <a href="sink.html">12</a> and <a href="attest.html">13</a>).</li>
   <li><strong>A shared buffer</strong>, for memory that is changed where it lies (<a href="shared.html">chapter 15</a>).</li>
 </ul>
-<p>None of them is the best at everything, and the chapters tried to say where each loses. For a single message, there are formats that are smaller, formats that read faster, and formats with far more users. What Dagr has that they do not is the three together: one schema for a document, the log of changes to it and the memory two programs share while working on it, checked by the same receipt and opened with the same tools. That combination, more than any one measurement, is the reason to choose it.</p>
+<p>None of them is the best at everything, and the chapters tried to say where each loses. For a single message, there are formats that are smaller, formats that read faster, and formats with far more users. What Dagr has that they do not is the three together: one schema for a document, the log of changes to it and the memory two programs share while working on it. All three are checked by the same receipt, and the first two are opened, searched and compared with the tools of this chapter. That combination, more than any one measurement, is the reason to choose it.</p>
 <p>The next step is to write a schema of your own: the <a href="https://codeberg.org/mzaks/dagr">repository</a> has the tool, the specification and examples in every language Dagr generates.</p>
 
 <div class="note">

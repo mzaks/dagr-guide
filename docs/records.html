@@ -106,10 +106,10 @@
 <p>Dagr always has a schema, so it does not write names. For data whose shape is not known in advance there is another way, in <a href="values.html">chapter 10</a>. Among the other three answers it does not pick. It offers each of them as a layout that you choose for each type:</p>
 <ul>
   <li><strong>regular</strong> is the table,</li>
-  <li><strong>packed</strong> is the label,</li>
+  <li><strong>packed</strong> is the label, with one difference that <a href="packed.html">chapter 6</a> explains: its labels are positions, so new fields go at the end,</li>
   <li><strong>frozen</strong>, with or without packed, is position.</li>
 </ul>
-<p>So a type that is finished can go by position, a message that will grow can go by label, and a large record you want to pick single fields out of can have a table, all in one buffer. <a href="flavours.html">Chapter 5</a> shows the three in Dagr's own bytes.</p>
+<p>So a type that is finished can go by position, a message that will grow can go by label, and a large record you want to pick single fields out of can have a table, all in one buffer. <a href="flavours.html">Chapter 5</a> shows them in Dagr's own bytes.</p>
 
 <div class="note">
   <p><strong>What these panels are.</strong></p>

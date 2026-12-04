@@ -14,7 +14,7 @@
     <div class="crumbs"><a href="./"><img src="logo.png" alt="Dagr"></a><span>A guide to binary formats, and to Dagr</span><span class="draft">draft</span></div>
     <p class="badge"><b>16</b> Chapter sixteen</p>
     <h1>Change: when the schema <em>has to grow</em></h1>
-    <p class="lead">Every chapter so far had one schema, and the writer and the reader agreed on it. That holds on the day a program is first released and seldom after. Data stays in files for years, and programs are replaced one at a time. This chapter is about changing a schema while data and programs made with the old one are still around.</p>
+    <p class="lead">Nearly every chapter so far had one schema, and the writer and the reader agreed on it. Where an older reader appeared, it was in passing. That holds on the day a program is first released and seldom after. Data stays in files for years, and programs are replaced one at a time. This chapter is about changing a schema while data and programs made with the old one are still around.</p>
   </div>
 </header>
 <main>
@@ -30,7 +30,7 @@
 <h2>What a field is, to the bytes</h2>
 <p>The earlier chapters already contain the answer to most of this. A field's name is never in the data. What stands for it is its position in the schema: its entry in the vtable of a regular node (<a href="flavours.html">chapter 5</a>), or the number in its tag in a packed node (<a href="packed.html">chapter 6</a>). Three rules follow from that alone.</p>
 <ul>
-  <li><strong>New fields go at the end.</strong> An old reader does not look that far, or steps over what it does not know.</li>
+  <li><strong>New fields go at the end.</strong> An old reader does not look that far, or keeps what it does not know without reading it.</li>
   <li><strong>A position is never given to another field.</strong> Old data still has the old meaning at that position.</li>
   <li><strong>A name can change freely</strong>, as far as the bytes are concerned. The programs that use the name are another matter.</li>
 </ul>
@@ -60,7 +60,7 @@
 <p>Going through the list gives three groups.</p>
 <ul>
   <li><strong>Safe:</strong> adding an optional field, adding a required field that has a default, deprecating a field. Renaming is safe for the bytes and breaks the programs that used the old name, which is why the check reports it on a separate line.</li>
-  <li><strong>Loud:</strong> inserting in the middle, a new required field without a default, making an optional field required. A reader fails with an error. That is unpleasant, and someone notices on the first day.</li>
+  <li><strong>Loud:</strong> inserting in the middle, a new required field without a default, making an optional field required. A reader fails with an error. That is unpleasant, and someone notices on the first day. Inserting in the middle is loud here only because the fields that changed places have different types. Between two fields of the same type it would be silent.</li>
   <li><strong>Silent:</strong> changing a default, or a field's type. Look at "change a default": both readers return a product, no error anywhere, and the unit is wrong. These are the changes that corrupt data for months before anyone asks why the numbers look odd, and they are the best reason to let a tool check.</li>
 </ul>
 <p>Removing a field is a case of its own. Choose it: both readings are fine, and the check refuses it all the same. The harm would come later, when someone adds a new field and it lands on the freed position, with old data still carrying the old meaning there. The answer is to deprecate the field and leave its position occupied for good.</p>
@@ -132,14 +132,14 @@ Node("Paint", fields=[
 
 <ul>
   <li><strong>The opacity is left out when it is 1.0.</strong> It is a plain value, and a reader that puts 1.0 back has lost nothing.</li>
-  <li><strong>The colour is stored even when it is black.</strong> This is deliberate. A node can be shared: two fields can point at the same colour, and a program can rely on that (<a href="graphs.html">chapter 4</a>). If the writer left out every colour that happens to equal black, the reader would hand back separate copies and the sharing would be gone. So a default node is used only when there truly was nothing in the data.</li>
+  <li><strong>The colour is stored even when it is black.</strong> This is deliberate. In general a node can be shared: two fields can point at the same colour, and a program can rely on that (<a href="graphs.html">chapter 4</a>). If the writer left out every colour that happens to equal black, the reader would hand back separate copies and the sharing would be gone. So a default node is used only when there truly was nothing in the data.</li>
   <li><strong>Tick "written before colour and opacity existed".</strong> Seven bytes, with neither field in them, read as a black paint at full opacity.</li>
 </ul>
 <p>Prefabs turned out to be useful for one more thing. An enum case can carry a value, which <a href="kinds.html">chapter 8</a> showed with numbers. The value can also be a prefab, so that a case stored in two bits is handed to the program as a whole record.</p>
 
 <h2>Where change is not on offer</h2>
 <ul>
-  <li><strong>A frozen node cannot change at all.</strong> It has no vtable and no tags. Its fields are found by counting bytes from its start (<a href="flavours.html">chapter 5</a>), and one more field moves everything after it. Set the layout to frozen in the first panel: every kind of addition is refused. Frozen is for things that are finished, like a colour or a point in space.</li>
+  <li><strong>A frozen node cannot gain or lose a field.</strong> It has no vtable and no tags. Its fields are found by counting bytes from its start (<a href="flavours.html">chapter 5</a>), and one more field moves everything after it. Set the layout to frozen in the first panel: every kind of addition is refused. Frozen is for things that are finished, like a colour or a point in space.</li>
   <li><strong>The layout of a node cannot change</strong> either. Regular, packed and frozen are different bytes.</li>
   <li><strong>A SharedBuffer has no tolerance in either direction</strong> (<a href="shared.html">chapter 15</a>). Both programs look at the same memory at the same moment, and every field has one fixed place.</li>
   <li><strong>Enums and unions grow up to the capacity they declared</strong>, and an old reader sees a case it does not know as "unknown" (<a href="kinds.html">chapter 8</a>). A sink takes new kinds of record at the end of its list (<a href="sink.html">chapter 12</a>).</li>
@@ -251,7 +251,7 @@ function show(v) { return v === null || v === undefined ? "absent" : typeof v !=
   var pick = root.querySelector("[name=change]"), layout = root.querySelector("[name=layout]");
   EVOLVE.changes.forEach(function (c) { var o = document.createElement("option"); o.value = c[0]; o.textContent = c[1]; pick.appendChild(o); });
   var WHY = {
-    "add-optional": "Safe in both directions. Old data has no stock, and the new reader reports it as absent. The old reader does not know the field and passes over it.",
+    "add-optional": "Safe in both directions. Old data has no stock, and the new reader reports it as absent. The old reader does not know the field and does not read it.",
     "add-required-default": "Safe in both directions. Old data has no currency, and the new reader returns the default, EUR. The old reader passes over the field.",
     "add-required": "Old data cannot be read any more: it has no currency, the field is required, and there is nothing to put in its place. A default would repair this.",
     "rename": "The bytes are the same, since a field is its position. What breaks is every program that says product.name, so the check asks for a major version.",
@@ -268,9 +268,9 @@ function show(v) { return v === null || v === undefined ? "absent" : typeof v !=
   var FROZEN = {
     "add-optional": "A frozen node has no room for change: its fields are found by counting bytes. This product is the whole buffer, so the extra field happens to fall off the end unnoticed. Inside another node, its bytes would be taken for the neighbour's.",
     "add-required-default": "A frozen node has no room for change. The new reader counts its way to a field that old data does not contain, and ends up outside the buffer.",
-    "change-default": "A frozen node always stores every field, so no reading goes wrong here. The check makes no exception for the layout, and code that builds products without naming a unit would change its behaviour.",
+    "change-default": "A frozen node always stores a required field, whatever its value, so no reading goes wrong here. The check makes no exception for the layout, and code that builds products without naming a unit would change its behaviour.",
     "remove": "In a frozen node even this fails at once, in both directions. Its fields are found by counting bytes, and with one field less the two versions no longer count alike.",
-    "add-default": "Allowed for a frozen node: it stores every field whatever its value, so old readers always find the price."
+    "add-default": "Allowed for a frozen node: it stores a required field whatever its value, so old readers always find the price."
   };
   function reading(who, r) {
     var li = document.createElement("li"), text;

@@ -112,7 +112,7 @@
   <li><strong>a header</strong>: the number of the variant, and with it a small code that says how the value is written: as LEB128, in one, two, four or eight plain bytes, as a float in a short form, or with a length in front;</li>
   <li><strong>the value</strong>, written as that kind of value would be written anywhere else.</li>
 </ul>
-<p>The code looks like a detail and is the reason unions can change over time. A reader that meets a variant it has never heard of still knows how many bytes to step over. It reports "something I do not know" and carries on with the rest.</p>
+<p>The code looks like a detail and is the reason unions can change over time. A reader that meets a variant it has never heard of still knows how many bytes to step over. It reports "something I do not know" and carries on with the rest. Like an enum, a union declares a capacity, the number of variants it has room for, and can grow up to it.</p>
 <p>A variant can be nearly anything the schema language has: a number, a text, an enum, a record, a list, another union.</p>
 
 <h3>The same idea elsewhere</h3>
@@ -168,7 +168,7 @@
 <div class="note">
   <p><strong>What these panels are.</strong></p>
   <ul>
-    <li><strong>The bytes are Dagr's.</strong> Each panel shows a field of a packed node, without the label in front of it. The same encoder is checked against Dagr's reference writer.</li>
+    <li><strong>The bytes are Dagr's.</strong> Each panel shows a field of a packed node, without the tag in front of it. The same encoder is checked against Dagr's reference writer.</li>
     <li><strong>The first panel compares with a count.</strong> "A byte each" and the JSON line are sizes the page works out, to give the bits something to stand next to.</li>
     <li><strong>The expression panel accepts little</strong>: whole numbers, names, plus, minus and brackets. It is a picture of nesting and no calculator.</li>
   </ul>

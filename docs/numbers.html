@@ -176,7 +176,7 @@
   <tr><td>an <code>f64</code> that is exactly a 32-bit float</td><td>those four bytes</td><td><code>100000.5</code> as <code>f64</code></td></tr>
   <tr><td>anything else</td><td>its own bytes, unchanged</td><td><code>0.1</code>, <code>21.37</code></td></tr>
 </table>
-<p>The short forms cost one extra byte to say which of them was used. The last row costs nothing extra: there the field's label already says "plain bytes follow", a mechanism <a href="packed.html">chapter 6</a> explains. So a float in a packed node is never longer than its plain form, and often shorter.</p>
+<p>The short forms cost one extra byte to say which of them was used. The last row costs nothing extra: there the field's tag already says "plain bytes follow", a mechanism <a href="packed.html">chapter 6</a> explains. So a float in a packed node, Dagr's layout built for size (<a href="flavours.html">chapter 5</a>), is never longer than its plain form, and often shorter.</p>
 <p>How often depends on the data. Measurements are usually untidy and take the last row. Numbers that people chose tend to be tidy: a price of 5, a volume of 0.5, a setting left at 0.</p>
 
 <h3>Two smaller floats</h3>

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>A guide to binary formats, and to Dagr</title>
-<meta name="description" content="How binary data formats work, from single numbers to graphs, streams and shared memory, with panels you can play with. Built around Dagr, a format for data graphs.">
+<meta name="description" content="How binary data formats work, from single numbers to graphs, streams and shared memory, with panels you can play with. Built around Dagr, one schema language for graphs of data, streams and shared memory.">
 <link rel="icon" href="logo.png" type="image/png">
 <link rel="stylesheet" href="guide.css">
 </head>
@@ -19,13 +19,13 @@
 </header>
 <main>
 <h2>What this is</h2>
-<p><a href="https://codeberg.org/mzaks/dagr">Dagr</a> is one way of describing data, used for three different kinds of it, with code generators for ten languages.</p>
+<p><a href="https://codeberg.org/mzaks/dagr">Dagr</a> is one way of describing data, used for three different kinds of it, implemented in ten languages.</p>
 <ul>
   <li><strong>A DataGraph</strong> is a value that is built and then read: records that contain and point at each other, shared parts and cycles included, in a layout you choose for each type.</li>
-  <li><strong>A DataSink</strong> is data that keeps arriving: a log, a stream of events, records appended one after another, which can be made to prove that none was changed.</li>
+  <li><strong>A DataSink</strong> is data that keeps arriving: a log, a stream of events, records appended one after another, which can carry signatures, so that a change to its past is noticed.</li>
   <li><strong>A SharedBuffer</strong> is memory that several programs use at once: a fixed layout, read and changed where it lies.</li>
 </ul>
-<p>These are usually three technologies, with three ways of writing a schema and three sets of habits. In Dagr they share one schema language, one set of rules for bytes, and one set of tools for looking inside, comparing and checking. Dagr is compact and it is fast to read, and other formats are too. What it offers that they do not is this combination.</p>
+<p>These are usually three technologies, with three ways of writing a schema and three sets of habits. In Dagr they share one schema language, one generator for the same languages, and one check that a change to a schema is safe. Graphs and sinks also share their rules for bytes and their tools for looking inside and comparing. Dagr is compact and it is fast to read, and other formats are too. What it offers that they do not is this combination.</p>
 <p>This guide explains the ideas such a format is built from, and then what Dagr does with them and why. You do not need to have looked inside a binary format before. If you can read a short Python function, you can read all of it.</p>
 <p>It is a draft: all twenty chapters are written, and none has been through a second reader yet. Start at <a href="why.html">chapter 1</a>, or go straight to what you came for.</p>
 <nav class="chapters" aria-label="Chapters" style="margin-top:30px"></nav>

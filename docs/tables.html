@@ -49,7 +49,7 @@
 <p>Untick <code>score</code>. Nothing gets smaller. A field has its place whether it is set or not, and an unset field is zeros. Cap'n Proto's answer to all those zeros is a simple compression of its own, called packing, which the panel shows as a second size. The packed form is for storing and sending. It has to be unpacked again before anything can be read from it in place.</p>
 
 <h3>Dagr, regular: the table, without the fixed widths</h3>
-<p>Select Dagr. The idea is FlatBuffers': a table that says where each field is. The difference is that nothing has a fixed width that it does not need.</p>
+<p>Select Dagr. The idea is FlatBuffers': a table that says where each field is. The difference is in the table and the pointers: neither has a fixed width, and each is as small as it can be. Numbers keep the width of their type.</p>
 <ul>
   <li><strong>A table entry is one byte</strong>, as long as the record is small enough for that, and two when it is not.</li>
   <li><strong>A pointer is a V62</strong>, the number from <a href="numbers.html">chapter 2</a> that is one byte when the distance is short. Most distances are short.</li>
@@ -60,7 +60,7 @@
 <p>It would be easy to read that panel as "Dagr is smaller, so Dagr is better". The other two are not wasting those bytes. They are buying things with them, and Dagr's regular layout does without.</p>
 <ul>
   <li><strong>Values where a processor likes them.</strong> A four-byte number at an address that is a multiple of four can be read by any processor in one step, and a whole record can be treated as a struct in memory. Dagr's values sit wherever they fall. Today's common processors read such values without complaint and at little cost, but it is a cost, and on small or older hardware it can be a large one.</li>
-  <li><strong>Changing a value in place.</strong> A number with a fixed width and a fixed position can be overwritten in the buffer. Both FlatBuffers and Cap'n Proto allow that. In Dagr a value's width can depend on the value, so a graph is written once and not edited afterwards.</li>
+  <li><strong>Changing a value in place.</strong> A number with a fixed width and a fixed position can be overwritten in the buffer. Both FlatBuffers and Cap'n Proto allow that. In Dagr the width of a pointer or a table entry depends on what it has to reach, and in a packed node the width of a number depends on its value. So a graph is written once and not edited afterwards.</li>
   <li><strong>The cheapest possible read.</strong> Cap'n Proto reads a number from a position it knew when the program was compiled. FlatBuffers and Dagr first look in a table, and Dagr then works out how wide a pointer is. Each step is small. They are still steps.</li>
   <li><strong>Nothing to encode.</strong> A Cap'n Proto message is built directly in the form in which it is sent. There is no writing step at the end, only handing over the memory.</li>
 </ul>
@@ -106,14 +106,14 @@
 <table>
   <tr><th></th><th>FlatBuffers</th><th>Cap'n Proto</th><th>Dagr, regular</th></tr>
   <tr><td>finding a field</td><td>table</td><td>fixed position</td><td>table</td></tr>
-  <tr><td>widths</td><td>fixed</td><td>fixed, in 8-byte words</td><td>as small as the value allows</td></tr>
+  <tr><td>widths</td><td>fixed</td><td>fixed, in 8-byte words</td><td>numbers fixed; table and pointers as small as they can be</td></tr>
   <tr><td>padding</td><td>yes</td><td>yes</td><td>only where a schema asks</td></tr>
   <tr><td>an absent field costs</td><td>a table entry</td><td>its full width</td><td>a table entry</td></tr>
   <tr><td>shared records</td><td>yes</td><td>no</td><td>yes</td></tr>
   <tr><td>cycles</td><td>no</td><td>no</td><td>yes</td></tr>
   <tr><td>change a value in place</td><td>numbers</td><td>yes</td><td>no</td></tr>
 </table>
-<p>If you want memory you can treat as structs and edit, the first two are built for it. If you want data you can read in place that is also compact and may be a graph, that is the corner the regular layout is in. Reading speed is not in the table: the measurements, and the code behind them, are in <a href="https://codeberg.org/mzaks/dagr/src/branch/main/benchmarks">the repository's benchmarks</a>.</p>
+<p>If you want memory you can treat as structs and edit, the first two are built for it. If you want data you can read in place that is also compact and may be a graph, that is the corner the regular layout is in. Reading speed is not in the table: the measurements, and the code behind them, are in <a href="https://codeberg.org/mzaks/dagr/src/branch/main/benchmarks">the repository's benchmarks</a>, and <a href="perf.html">chapter 18</a> says what they show.</p>
 
 <div class="note">
   <p><strong>What these panels are.</strong></p>

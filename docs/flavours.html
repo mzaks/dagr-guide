@@ -78,7 +78,7 @@ Node("Person", fields=[
   <li><strong>The schema can grow.</strong> A new field is a new entry at the end of the vtable. An old reader does not look that far; a new reader of old data finds the entry missing and treats the field as absent.</li>
   <li><strong>Nodes are reached by pointer, so they can be shared.</strong> With the first set of data, Ada is the lead and also a member. She is in the buffer once, and two pointers lead to her. A pointer can also lead back to a node that contains it, which is what makes cycles possible.</li>
   <li><strong>Vtables are shared too.</strong> Choose "most fields left out": the two people have the same fields present, so they use one vtable. In a list of ten thousand similar nodes the table is paid for once.</li>
-  <li><strong>It is the largest of the four.</strong> The tables and pointers are bytes that are not your data, and numbers sit in fixed-width slots.</li>
+  <li><strong>It is usually the largest of the four.</strong> The tables and pointers are bytes that are not your data, and numbers sit in fixed-width slots.</li>
 </ul>
 <p>This is the layout to start with when you do not know yet what your data will need. If you know FlatBuffers, it will look familiar; <a href="tables.html">chapter 7</a> compares the two.</p>
 
@@ -94,9 +94,9 @@ Node("Person", fields=[
 <p>Select <strong>packed</strong>. Now there are no tables and no pointers. A node is its <span class="key k-size">length</span>, then for each field that is present a short <span class="key k-shape">tag</span> saying which field comes next, then the value. A child node is not pointed at. It is written right there, inside its parent.</p>
 <ul>
   <li><strong>Numbers shrink.</strong> Find Ada's score. In the regular layout it was four bytes, because the schema says <code>u32</code>. Here it is two, a LEB128. A packed number is written whichever way is shorter, and one bit of the tag tells the reader which way that was.</li>
-  <li><strong>The schema can grow</strong>, as with regular. A reader that meets a tag it does not know can step over the value.</li>
+  <li><strong>The schema can grow</strong>, as with regular. A reader that meets a tag it does not know keeps everything from there to the end of the node as one piece, and can write it back unchanged. <a href="packed.html">Chapter 6</a> says why it cannot do better.</li>
   <li><strong>Reading a field means walking to it.</strong> There is no table to consult. To find <code>members</code> the reader passes over every field before it. For small nodes read from start to end that costs nothing extra; for picking one field out of a large node it does.</li>
-  <li><strong>Nothing is shared, and nothing can cycle.</strong> Look at the first set of data again: Ada is in the buffer twice, once as the lead and once as a member, because there is no pointer to say "the same one". With that data packed is barely smaller than regular. A node that must be shared, or must point back at an ancestor, cannot be packed.</li>
+  <li><strong>Nothing is shared, and nothing can cycle.</strong> Look at the first set of data again: Ada is in the buffer twice, once as the lead and once as a member, because there is no pointer to say "the same one". With that data packed is barely smaller than regular. A node that must be shared, or must point back at an ancestor, cannot sit below a packed one. It can still be packed itself and be shared by regular nodes above it, as the section on mixing shows.</li>
   <li><strong>One length covers a whole subtree.</strong> A packed node with everything under it is a single run of bytes with no pointers out of it, so it can be skipped, copied or hashed as one piece.</li>
 </ul>
 <p>This is the layout for messages and records: data shaped like a tree, written once, read through. It is the closest of the four to Protocol Buffers, and chapter 6 puts them side by side.</p>
@@ -111,7 +111,7 @@ Node("Person", fields=[
 
 <h2>Back to the square</h2>
 <p>Go through the panel once more by rows and then by columns. Down a column, the tables and pointers disappear and the numbers shrink. Along a row, the labels disappear. With "a shared person", the top row stores Ada once and the bottom row twice, whichever column you are in.</p>
-<p>We have left speed out of this chapter on purpose. How fast each layout reads and writes depends on the language, the data and how you read it, and the measurements change as the generators improve. They are kept, with the code that produces them, in <a href="https://codeberg.org/mzaks/dagr/src/branch/main/benchmarks">the repository's benchmarks</a>.</p>
+<p>We have left speed out of this chapter on purpose. How fast each layout reads and writes depends on the language, the data and how you read it, and the measurements change as the generators improve. They are kept, with the code that produces them, in <a href="https://codeberg.org/mzaks/dagr/src/branch/main/benchmarks">the repository's benchmarks</a>, and <a href="perf.html">chapter 18</a> says what they show.</p>
 
 <h2>Mixing them</h2>
 <p>The layout is chosen for each type, so one graph can use several. Select <strong>mixed</strong> in the panel: <code>Team</code> is regular and <code>Person</code> is frozen and packed.</p>
@@ -131,7 +131,7 @@ Node("Person", fields=[...], frozen=True, packed=True)   # small, fixed, many of
 
 <h2>Try it</h2>
 <ol>
-  <li>With the first set of data, order the five layouts by size before you look. Then explain why frozen beats packed there.</li>
+  <li>With the first set of data, order the five bars by size before you look. Then explain why frozen beats packed there.</li>
   <li>In the regular layout, point at the pointer for <code>lead</code> and at the first entry of <code>members</code>. Where do they lead?</li>
   <li>Find the number 1815 in every layout. In which is it four bytes, and in which two?</li>
   <li>Count the bytes that are not numbers or text in the packed layout of "most fields left out". What is each one for, and could a format do without it?</li>

@@ -53,7 +53,7 @@
 
 <h2>Pointers in the bytes</h2>
 <p>The other fix is to let the format itself say "that one, over there". Each node is written once, and where it is referred to, the bytes hold a <span class="key k-pointer">pointer</span>: the distance from here to there. Readers follow it without knowing or caring that it is a number.</p>
-<p>These are the same three graphs, written by Dagr. In the regular layout every node sits behind a pointer. In the packed layout nodes are written inside their parent, which is to say as a tree. Point at a pointer to see where it leads.</p>
+<p>These are the same three graphs, written by Dagr. Its name for this container, one value with everything that hangs from it, is a <strong>DataGraph</strong>. In the regular layout every node sits behind a pointer. In the packed layout nodes are written inside their parent, which is to say as a tree. Point at a pointer to see where it leads.</p>
 
 <div class="play" id="bytes">
   <div class="bar">
@@ -130,7 +130,7 @@ print(alex.friends[0].friends[0].name)   // "Alex"</code></pre>
   <li>In the first panel, start from "a tree" and add only the arrow from Bob to Alex. How many people are in the smallest cycle you can make?</li>
   <li>With "a shared friend", count the comparisons the obvious way of testing equality makes, and then with a list. Why does the list help even though nothing loops?</li>
   <li>In the second panel, with "a shared friend", find the two pointers to Dan. Are they the same number? Should they be?</li>
-  <li>All four people in the regular form use one table. Find it, and find the four bytes that refer to it.</li>
+  <li>All four people in the regular form use one table of field positions, the table of <a href="records.html">chapter 3</a>. Find it, and find the four bytes that refer to it.</li>
   <li>A format with ids and a format with pointers both write each person once. Name one thing a reader of the pointer form can do that a reader of the id form cannot do without help from your program.</li>
 </ol>
 
