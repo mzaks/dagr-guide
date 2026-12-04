@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tools: making binary as convenient as text</title>
+<meta name="description" content="Text formats won on convenience: open the file, search it, compare two versions. Dagr's tools give a binary format the same: a command that says what every byte means, explorers for graphs and sinks, a diff and a three-way merge for version control, generators of test data, importers from other schema languages, and receipts that catch breaking changes. With their real output. The nineteenth and last chapter of a guide to Dagr.">
+<link rel="icon" href="logo.png" type="image/png">
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<header class="top">
+  <div class="in">
+    <div class="crumbs"><a href="./"><img src="logo.png" alt="Dagr"></a><span>A guide to binary formats, and to Dagr</span><span class="draft">draft</span></div>
+    <p class="badge"><b>19</b> Chapter nineteen</p>
+    <h1>Tools: making binary <em>as convenient as text</em></h1>
+    <p class="lead">The first chapter said why text formats are everywhere: you can open the file and see your data, with tools you already have. A binary file shown in an editor is noise. That is a real disadvantage, and no property of the format removes it. Tools do. This last chapter goes through the ones Dagr has, each next to the thing people do with a text file that it replaces.</p>
+  </div>
+</header>
+<main>
+
+<h2>What text gives you for nothing</h2>
+<p>Consider what happens to a JSON file in an ordinary week, with no special software.</p>
+<ul>
+  <li>Somebody <strong>opens</strong> it to see what is in it.</li>
+  <li>Somebody <strong>searches</strong> it for a name.</li>
+  <li>Somebody <strong>changes</strong> a value by hand, to try something.</li>
+  <li>Version control <strong>shows what changed</strong> between two versions, and <strong>merges</strong> the work of two people.</li>
+  <li>Somebody <strong>writes a small one by hand</strong> as a test case.</li>
+</ul>
+<p>None of this is the format's doing. It is the work of editors, search tools and version control, all written for text over decades. A binary format starts without any of it, and each item has to be supplied.</p>
+<p>Dagr's tools all come as one command, <code>dagr</code>, and all work from the same thing: your schema. Everything in this chapter was run on one small project, a team of people as a graph and a stream of events as a sink.</p>
+<pre class="code" data-lang="schema.py" id="schema"></pre>
+
+<h2>Opening a file: what does each byte mean?</h2>
+<p><code>dagr explain</code> takes a file and the schema and accounts for every byte: what it is, which node and field it belongs to, what value it holds, and where it points. Below is its real output for a team of three, 63 bytes. Point at any byte.</p>
+
+<div class="play" id="explain">
+  <div class="stage"><div class="hex" role="group" aria-label="the bytes of the team"></div></div>
+  <div class="legend"></div>
+  <div class="say" aria-live="polite"></div>
+</div>
+
+<p>You have used this tool already. The coloured bytes in <a href="graphs.html">chapter 4</a> came from it.</p>
+<ul>
+  <li><strong>Nothing is left unexplained.</strong> The tool's own test is that its records cover the buffer completely, padding included. A byte it could not account for would be a defect, in the file or in the tool.</li>
+  <li><strong>It is the specification, applied.</strong> When two implementations disagree about a byte, this is where the argument is settled: here is the byte, and here is the rule that says what it is.</li>
+  <li><strong>It comes in three forms.</strong> Lines of text for other programs to read, a <a href="demo/team.explain.html">page with the bytes and the graph side by side</a>, and bookmarks for ImHex, a hex editor, for those who prefer to stay in one (<code>dagr imhex</code>).</li>
+</ul>
+
+<h2>Browsing, searching and editing</h2>
+<p>Explain is for when you care about bytes. Usually you care about the data. For that, Dagr writes an <strong>explorer</strong>: a single web page, generated for your schema, that reads files of that schema in the browser. Nothing is uploaded and no server is involved.</p>
+<ul>
+  <li><strong><code>dagr graph-explorer</code></strong> shows a graph as boxes and arrows, or nested like a document. Shared nodes appear once, with every arrow that leads to them, so the difference between a tree and a graph (<a href="graphs.html">chapter 4</a>) is visible. You can search the text fields, filter by the value of any field, change values, and save the result as a new file.</li>
+  <li><strong><code>dagr sink-explorer</code></strong> shows a sink as a list of records with their kinds, sizes and positions. It filters by the value of any field, shows times as dates, reads only the records on screen, so that a very long log opens as quickly as a short one, and can write out what it shows as JSON Lines for the tools that want text.</li>
+</ul>
+<p>Both are here to try, as the tool wrote them. Open one and drop the file on it.</p>
+<ul>
+  <li>The <a href="demo/Org_explorer.html">graph explorer for this schema</a>, and <a href="demo/team.dagr" download>the team</a> to drop on it (63 bytes), or <a href="demo/random.team" download>a random team</a>.</li>
+  <li>The <a href="demo/Events_explorer.html">sink explorer</a>, and <a href="demo/events.dagr" download>forty events</a> for it.</li>
+</ul>
+<p>This is the answer to "open the file and there is your data". It takes one more step than a text editor, the page has to be generated once for each schema, and after that it shows more than a text editor would: types, links between things, and the same node reached by two paths.</p>
+
+<h2>Comparing and merging</h2>
+<p>Version control is where binary files are usually given up on. Git shows "binary files differ" and offers to keep one version or the other.</p>
+<p><code>dagr git-tools</code> builds a small program for your schema and tells Git to use it for files of that kind. It does three things. The first is to print a file as text, one line for each value, with its path from the root:</p>
+<pre class="code" data-lang="a team, as text" id="dump"></pre>
+<p>A line such as <code>$.members[0] -&gt; &amp;$.lead</code> says that the first member is not a copy of the lead. It is the same node. A text format has no way to say that, and a tool that compared two files as trees would report changes that are not there, or miss ones that are.</p>
+<p>The second is a comparison of two versions, and the third a merge of two people's changes. Both are below. Somebody started from the team above. Choose what was done to it.</p>
+
+<div class="play" id="merge">
+  <div class="bar" role="group" aria-label="which versions">
+    <button type="button" data-view="mine" aria-pressed="true">my change</button>
+    <button type="button" data-view="theirs" aria-pressed="false">a colleague's change</button>
+    <button type="button" data-view="merge" aria-pressed="false">merge the two</button>
+    <button type="button" data-view="clash" aria-pressed="false">merge with a clash</button>
+  </div>
+  <div class="stage">
+    <pre class="out" tabindex="0"></pre>
+  </div>
+  <div class="say" aria-live="polite"></div>
+</div>
+
+<ul>
+  <li><strong>The comparison is of values, not of bytes.</strong> Adding a member moves every byte after it. The tool reports one member added.</li>
+  <li><strong>It knows about sharing.</strong> The new member's manager is shown as a link to an existing person, not as a new person with the same name.</li>
+  <li><strong>Changes in different places merge without help.</strong> One person added a member and corrected an age. Another renamed the team and changed a role. The merged file has all four changes, and it is a valid Dagr file, written by the same writer as any other.</li>
+  <li><strong>A real conflict is stated exactly.</strong> Two people gave the same person two different ages. The tool names the field and the three values, and can open a page in which you choose, conflict by conflict.</li>
+</ul>
+<p>With text, a merge works on lines, and it can produce a file that is no longer valid JSON, or valid and wrong. A merge that works on values and knows the schema cannot produce a broken file. On this point the binary format is ahead of text.</p>
+
+<h2>Writing one by hand</h2>
+<p>Nobody types a binary file. There are three substitutes.</p>
+<ul>
+  <li><strong>Edit in the explorer</strong> and save, for a small change to an existing file.</li>
+  <li><strong>The Python library</strong>, for a test case: a value is a few lines of ordinary Python, and one call writes the bytes. The files for this chapter were made that way.</li>
+  <li><strong><code>dagr fuzz</code></strong>, for when you want many files and do not care what is in them. It writes a random, valid file of about the size you ask for, the same one every time for the same seed. Its main use is to give a new reader something to be tested on.</li>
+</ul>
+<pre class="code" data-lang="a random team from dagr fuzz, as text" id="fuzz"></pre>
+
+<h2>Starting, and keeping promises</h2>
+<p>The rest of the command is about the schema itself.</p>
+<ul>
+  <li><strong><code>dagr init</code></strong> writes a starting project.</li>
+  <li><strong>Importers</strong> turn an existing schema into a Dagr one: from Protocol Buffers, FlatBuffers, JSON Schema and ASN.1. They are a way to try Dagr on data you already have, and they say where a concept does not carry over.</li>
+  <li><strong><code>dagr ui</code></strong> is an editor for schemas in the browser, for those who would sooner not write the Python.</li>
+  <li><strong><code>dagr build</code></strong> generates the code and writes the receipt, and <strong><code>dagr check</code></strong> compares the schema with the last receipt and refuses a breaking change. <a href="evolve.html">Chapter 16</a> was about these two.</li>
+  <li><strong><code>dagr verify</code></strong> answers a smaller question: is the generated code still what the generator wrote? Somebody will, one day, fix something quickly in a generated file. The next build would silently undo it.</li>
+</ul>
+<pre class="code" data-lang="terminal" id="verify"></pre>
+
+<h2>Where text is still ahead</h2>
+<ul>
+  <li><strong>You need the schema.</strong> Every tool here starts from it. A JSON file found on a disk ten years from now explains itself. A Dagr file without its schema is a puzzle. Keep the schema next to the data, and put a note of which schema it is in a header (<a href="token.html">chapter 11</a>).</li>
+  <li><strong>You need the tools.</strong> A text editor is on every machine. <code>dagr</code> has to be installed, and three of its tools, explain, fuzz and the Git program, build a small Rust program for your schema the first time and so need a Rust compiler.</li>
+  <li><strong>General tools do not know it.</strong> Search across a directory, a log viewer, a web browser's inspector, a colleague's favourite script: none of them reads Dagr. Where a file must be handled by tools you do not control, that settles it.</li>
+  <li><strong>The explorers are young.</strong> They have been used on real projects, and by few people.</li>
+</ul>
+
+<h2>Why these tools exist</h2>
+<p>A list like this used to belong only to formats with a company behind them. An explorer, a diff, a merge with a page for conflicts, a fuzzer and four importers are each a project, and none is the format itself. For a format made by one person they would have stayed on a list of things to do some day.</p>
+<p>They were built the way the <a href="built.html">previous chapter</a> described, each with a plan written first and a test that settles whether it works: the explanation must cover every byte, a merge must equal the file built directly with both changes, an exported edit must read back as what was shown. With an agent to do the writing, each took days.</p>
+<p>That changes the argument of chapter 1. Text was convenient because its tools already existed, and a binary format could not afford to build its own. That cost has fallen a long way. What remains to text is that its tools are general and already installed, which is worth a great deal, and is no longer everything.</p>
+
+<h2>Where this leaves you</h2>
+<p>That is the whole of Dagr: one schema language, three containers, and a set of tools around them.</p>
+<ul>
+  <li><strong>A graph</strong>, for a value that is built and then read, in four layouts you choose between for each type (chapters <a href="graphs.html">4</a> to <a href="tables.html">7</a>).</li>
+  <li><strong>A sink</strong>, for records that keep arriving (chapters <a href="sink.html">12</a> and <a href="attest.html">13</a>).</li>
+  <li><strong>A shared buffer</strong>, for memory that is changed where it lies (<a href="shared.html">chapter 15</a>).</li>
+</ul>
+<p>None of them is the best at everything, and the chapters tried to say where each loses. The next step is to write a schema of your own: the <a href="https://codeberg.org/mzaks/dagr">repository</a> has the tool, the specification and examples in every language Dagr generates.</p>
+
+<div class="note">
+  <p><strong>What these panels are.</strong></p>
+  <ul>
+    <li>Everything shown is the output of the real tools, run on the schema above by a script in the guide's repository. The page displays it and computes nothing.</li>
+    <li>The explorer pages are the files the tools wrote, unchanged. They load one typeface from Google's font service. Apart from that they make no request, and a file you drop on them stays in your browser.</li>
+    <li>The colours in the first panel are assigned by this guide from the tool's descriptions, as in chapter 4.</li>
+  </ul>
+</div>
+
+<h2>Try it</h2>
+<ol>
+  <li>In the first panel, find the three bytes that say where the three members are. Two of the people have a manager. Where do those pointers lead?</li>
+  <li>Open the graph explorer and drop the team on it. Press "Expand all". How many boxes are there for the four mentions of Ada?</li>
+  <li>In the merge panel, look at "my change". Why is the new member's manager shown with an arrow and not with a name?</li>
+  <li>The merged team is larger than either changed version. By how much, and what accounts for it?</li>
+  <li>Open the sink explorer with the forty events and add a filter: page views that took more than 400 milliseconds. What would the same question cost with a text editor and a file of JSON Lines?</li>
+</ol>
+
+<nav class="chapters" data-here="tools.html" aria-label="Chapters"></nav>
+</main>
+
+<script src="guide.js"></script>
+<script src="data/tools.js"></script>
+<script>
+(function () {
+  var T = TOOLS;
+  document.getElementById("schema").textContent = T.schema.replace(/^library = .*$/m, "").trim();
+  document.getElementById("dump").textContent = T.dump;
+  document.getElementById("fuzz").textContent = T.fuzz.dump.join("\n") + "\n…";
+  document.getElementById("verify").textContent = "$ dagr build\n" + T.build + "\n$ dagr verify\n" + T.verify +
+    "\n\n  (somebody edits a generated file)\n\n$ dagr verify\n" + T.verifyEdited;
+
+  // dagr explain: every byte of the team accounted for.
+  var ex = document.getElementById("explain"), say = ex.querySelector(".say");
+  var cells = drawExplained(ex.querySelector(".hex"), say, T.explain), by = {};
+  cells.forEach(function (c) { by[c.kind] = (by[c.kind] || 0) + 1; });
+  ex.querySelector(".legend").innerHTML = EXPLAIN_KINDS.map(function (k) {
+    return '<span><i class="k-' + k[0] + '"></i>' + k[1] + ": " + (by[k[0]] || 0) + "</span>";
+  }).join("");
+  say.textContent = cells.length + " bytes, and " + T.explain.records.length + " statements about them. Point at a byte.";
+
+  // The generated diff and merge program, on four versions of the team.
+  var root = document.getElementById("merge"), out = root.querySelector(".out"), msay = root.querySelector(".say");
+  function lines(text, cmd) {
+    out.textContent = "";
+    var c = document.createElement("span"); c.className = "cmd"; c.textContent = "$ " + cmd + "\n"; out.appendChild(c);
+    text.split("\n").forEach(function (l) {
+      var s = document.createElement("span");
+      s.className = l[0] == "+" ? "add" : l[0] == "~" ? "mod" : /^CONFLICT|^-/.test(l) ? "bad" : "";
+      s.textContent = l; out.appendChild(s); out.appendChild(document.createTextNode("\n"));
+    });
+  }
+  var VIEWS = {
+    mine: function () {
+      lines(T.diff.mine, "dagr-diff-org base.team mine.team");
+      msay.innerHTML = "<b>Grace had a birthday and Edsger joined.</b> The file went from " + T.sizes.base + " to " + T.sizes.mine + " bytes. Lines with + are added, lines with ~ changed.";
+    },
+    theirs: function () {
+      lines(T.diff.theirs, "dagr-diff-org base.team theirs.team");
+      msay.innerHTML = "<b>Meanwhile, a colleague renamed the team and made Alan an engineer.</b> " + T.sizes.base + " to " + T.sizes.theirs + " bytes.";
+    },
+    merge: function () {
+      lines(T.merge.theirs.result, "dagr-diff-org merge base.team mine.team theirs.team   (no conflicts; the result, as text)");
+      msay.innerHTML = "<b>Merged without a question asked:</b> " + T.merge.theirs.bytes + " bytes, with the new name, the new role, the birthday and the new member.";
+    },
+    clash: function () {
+      lines(T.merge.clash.says, "dagr-diff-org merge base.team mine.team other.team");
+      msay.innerHTML = "<b>Somebody else also changed Grace's age, to a different number.</b> The merge stops and says where. Nothing is written until a person has chosen.";
+    }
+  };
+  root.querySelector(".bar").addEventListener("click", function (e) {
+    var b = e.target.closest("button"); if (!b) return;
+    root.querySelectorAll("button").forEach(function (o) { o.setAttribute("aria-pressed", o == b); });
+    VIEWS[b.dataset.view]();
+  });
+  VIEWS.mine();
+})();
+</script>
+</body>
+</html>

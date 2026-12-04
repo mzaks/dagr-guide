@@ -1,0 +1,1420 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<!-- DAGR-THEME:START -->
+<script>(function(){try{var t=localStorage.getItem('dagr-theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);}catch(e){}})();</script><link rel="icon" href="favicon.ico"><link rel="apple-touch-icon" href="apple-touch-icon.png"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+    --bg:#08090a; --panel:#0c0d0f; --panel2:#0f1113;
+    --line:#1f2124; --line2:#2a2d31; --row:#141618;
+    --tx:#f6f4ee; --body:#a9a59c; --muted:#8a877f; --faint:#6e6b64;
+    --ghost:#54565a; --ghost2:#3d3f42;
+    --amber:#f0c000;
+    --cyan:oklch(0.80 0.13 200); --green:oklch(0.80 0.13 145);
+    --magenta:oklch(0.80 0.13 340); --steel:oklch(0.55 0.06 230);
+    --ink:oklch(0.84 0.14 85);
+  }
+  :root { color-scheme: dark; }
+  @media (prefers-color-scheme: light) {
+    :root:not([data-theme="dark"]) {
+      --bg:#faf9f4; --panel:#ffffff; --panel2:#f3f1e9;
+      --line:#e5e2d7; --line2:#d4d0c3; --row:#efece3;
+      --tx:#1b1916; --body:#4b473e; --muted:#6f6b61; --faint:#918c80;
+      --ghost:#a9a498; --ghost2:#c8c3b6;
+      --amber:#8a6500;
+      --cyan:oklch(0.55 0.13 200); --green:oklch(0.52 0.14 145);
+      --magenta:oklch(0.55 0.15 340); --steel:oklch(0.45 0.06 230);
+      --ink:oklch(0.50 0.12 85);
+      color-scheme: light;
+    }
+  }
+  :root[data-theme="light"] {
+      --bg:#faf9f4; --panel:#ffffff; --panel2:#f3f1e9;
+      --line:#e5e2d7; --line2:#d4d0c3; --row:#efece3;
+      --tx:#1b1916; --body:#4b473e; --muted:#6f6b61; --faint:#918c80;
+      --ghost:#a9a498; --ghost2:#c8c3b6;
+      --amber:#8a6500;
+      --cyan:oklch(0.55 0.13 200); --green:oklch(0.52 0.14 145);
+      --magenta:oklch(0.55 0.15 340); --steel:oklch(0.45 0.06 230);
+      --ink:oklch(0.50 0.12 85);
+      color-scheme: light;
+  }
+  /* Pinned to the page's top-right corner on every surface, so the control is
+     always in the same place. Solid panel background + high z-index keep it
+     legible over whatever it floats above. */
+  .theme-toggle { position:fixed; top:9px; right:13px; z-index:2147483000;
+    background:var(--panel); border:1px solid var(--line2); color:var(--faint);
+    cursor:pointer; font:inherit; font-size:11px; letter-spacing:0.14em; line-height:1;
+    padding:5px 10px; min-width:74px; text-align:center; }
+  .theme-toggle:hover { border-color:var(--amber); color:var(--amber); }
+
+</style>
+<script>(function(){var order=['auto','light','dark'];var glyph={auto:'\u25D0 AUTO',light:'\u25CB LIGHT',dark:'\u25CF DARK'};function read(){try{var t=localStorage.getItem('dagr-theme');if(t==='light'||t==='dark'||t==='auto')return t;}catch(e){}return 'auto';}function apply(m){var r=document.documentElement;if(m==='auto')r.removeAttribute('data-theme');else r.setAttribute('data-theme',m);try{localStorage.setItem('dagr-theme',m);}catch(e){}var b=document.querySelectorAll('.theme-toggle');for(var i=0;i<b.length;i++){b[i].textContent=glyph[m];b[i].setAttribute('aria-label','Color theme: '+m+' (click to change)');}}window.dagrCycleTheme=function(){apply(order[(order.indexOf(read())+1)%order.length]);};apply(read());})();</script>
+<!-- DAGR-THEME:END -->
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DAGR Buffer Explorer</title>
+<style>
+/* Palette aliased onto the shared Dagr tokens (defined in the DAGR-THEME block
+   above) so this explorer follows the site's light/dark theme. --bg and --green
+   come straight from the shared tokens. */
+:root {
+  --surface:  var(--panel);
+  --surface2: var(--panel2);
+  --border:   var(--line);
+  --text:     var(--tx);
+  --dim:      var(--muted);
+  --accent:   var(--amber);
+  --yellow:   var(--ink);
+  --red:      var(--magenta);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; overflow: hidden; }
+body {
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  background: var(--bg);
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── Header ─────────────────────────────────────────────────────────────── */
+header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 14px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+header h1 { font-size: 13px; color: var(--accent); }
+header .sub { font-size: 11px; color: var(--dim); }
+
+/* ── Layout ──────────────────────────────────────────────────────────────── */
+.layout {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 270px 1fr;
+  overflow: hidden;
+}
+
+/* ── Sidebar ─────────────────────────────────────────────────────────────── */
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--border);
+  overflow: hidden;
+}
+.input-block {
+  padding: 8px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+textarea {
+  width: 100%;
+  height: 110px;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  font-family: inherit;
+  font-size: 10px;
+  padding: 6px;
+  resize: none;
+  outline: none;
+  border-radius: 3px;
+  display: block;
+  margin-bottom: 6px;
+  transition: border-color 0.15s;
+}
+textarea:focus, textarea.drag-over { border-color: var(--accent); }
+.toolbar { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+button {
+  padding: 4px 10px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  border: none;
+  border-radius: 3px;
+  cursor: pointer;
+}
+.btn-primary { background: var(--accent); color: var(--bg); }
+.btn-secondary { background: transparent; color: var(--text); border: 1px solid var(--border); }
+.btn-primary:hover { opacity: 0.85; }
+.btn-secondary:hover { border-color: var(--accent); color: var(--accent); }
+input[type="file"] { display: none; }
+.stats { font-size: 10px; color: var(--dim); margin-top: 5px; }
+
+/* ── Record list ─────────────────────────────────────────────────────────── */
+.list-header {
+  padding: 5px 8px;
+  font-size: 10px;
+  color: var(--dim);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.record-list { flex: 1; overflow-y: auto; padding: 3px; }
+.rec-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 4px 5px;
+  border-radius: 3px;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: background 0.1s;
+}
+.rec-item:hover  { background: var(--surface2); }
+.rec-item.active { background: var(--surface2); border-color: var(--border); }
+.rec-item.has-warn  { background: rgba(241,196,15,0.12); }
+.rec-item.has-error { background: rgba(231,76,60,0.15); }
+.rec-item.has-warn:hover  { background: rgba(241,196,15,0.22); }
+.rec-item.has-error:hover { background: rgba(231,76,60,0.25); }
+.rec-item.has-warn.active  { background: rgba(241,196,15,0.28); border-color: var(--yellow); }
+.rec-item.has-error.active { background: rgba(231,76,60,0.30); border-color: var(--magenta); }
+.swatch { width: 9px; height: 9px; border-radius: 2px; flex-shrink: 0; margin-top: 3px; }
+.rec-text { flex: 1; min-width: 0; }
+.rec-desc { font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rec-range { font-size: 9px; color: var(--dim); }
+
+/* ── Right pane ──────────────────────────────────────────────────────────── */
+.right-pane { display: flex; flex-direction: column; overflow: hidden; }
+
+/* ── Tab bar ─────────────────────────────────────────────────────────────── */
+.tab-bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 5px 8px 0;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.tab {
+  padding: 4px 14px;
+  font-size: 11px;
+  font-weight: 600;
+  background: transparent;
+  color: var(--dim);
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: 4px 4px 0 0;
+  cursor: pointer;
+  transition: color 0.1s;
+  margin-bottom: -1px;
+}
+.tab:hover { color: var(--text); }
+.tab.active {
+  color: var(--accent);
+  background: var(--bg);
+  border-color: var(--border);
+}
+.tab-spacer { flex: 1; }
+.tab-action {
+  padding: 3px 9px;
+  font-size: 10px;
+  color: var(--dim);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  margin-bottom: 4px;
+}
+.tab-action:hover { color: var(--text); border-color: var(--text); }
+
+/* ── Hex grid ────────────────────────────────────────────────────────────── */
+.grid-scroll { flex: 1; overflow: auto; padding: 12px 14px; }
+.hex-grid { display: inline-block; user-select: none; }
+.hex-row { display: flex; align-items: center; height: 20px; }
+.h-off { width: 54px; text-align: right; padding-right: 10px; font-size: 11px; color: var(--dim); flex-shrink: 0; }
+.h-grp { display: flex; gap: 1px; }
+.h-gap { width: 10px; flex-shrink: 0; }
+.h-sep { width: 14px; flex-shrink: 0; text-align: center; color: var(--border); font-size: 11px; }
+.h-ascii { display: flex; }
+.hb {
+  width: 23px; height: 18px;
+  font-size: 11px;
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer; border-radius: 2px; border: 1px solid transparent;
+  transition: filter 0.1s;
+}
+.hb.empty   { background: var(--surface2) !important; color: var(--dim); cursor: default; }
+.hb.unknown { color: var(--dim); }
+.hb.sel     { background: var(--tx) !important; color: var(--bg) !important; border-color: transparent !important; z-index: 1; }
+.hb:not(.empty):hover { filter: brightness(1.4); }
+.ab { width: 9px; height: 18px; font-size: 10px; display: flex; align-items: center; justify-content: center; cursor: pointer; color: var(--dim); }
+.ab.sel { background: var(--tx); color: var(--bg) !important; font-weight: bold; border-radius: 2px; }
+
+/* ── Graph ───────────────────────────────────────────────────────────────── */
+.graph-wrap { flex: 1; overflow: hidden; position: relative; }
+#graph-svg {
+  width: 100%; height: 100%;
+  display: block;
+  cursor: grab;
+}
+#graph-svg:active { cursor: grabbing; }
+.gnode { cursor: pointer; }
+.gnode rect { transition: filter 0.15s; }
+.gnode:hover rect { filter: brightness(1.3); }
+.gnode.sel rect { stroke-width: 2.5 !important; filter: brightness(1.5); }
+.gnode.root-node rect { stroke-dasharray: none !important; }
+.gedge { pointer-events: none; }
+.gedge path { transition: opacity 0.15s; }
+.edge-label { pointer-events: none; font-size: 9px; fill: var(--muted); }
+.graph-hint {
+  position: absolute; bottom: 10px; right: 12px;
+  font-size: 10px; color: var(--dim);
+  pointer-events: none;
+}
+
+/* ── Detail panel ────────────────────────────────────────────────────────── */
+.detail {
+  height: 195px; flex-shrink: 0;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  padding: 9px 14px; overflow-y: auto; font-size: 11px;
+}
+.detail-empty { color: var(--dim); }
+.drow { display: flex; gap: 10px; margin-bottom: 5px; align-items: flex-start; line-height: 1.5; }
+.dlabel { width: 72px; flex-shrink: 0; color: var(--dim); font-size: 10px; padding-top: 1px; }
+.dval { flex: 1; word-break: break-all; }
+.dval.range  { color: var(--accent); }
+.dval.hint   { color: var(--yellow); }
+.dval.hex    { color: var(--green); }
+.dval.others { color: var(--dim); font-size: 10px; }
+.pos-link { color: var(--accent); cursor: pointer; text-decoration: underline; text-decoration-style: dotted; }
+.pos-link:hover { color: #fff; }
+</style>
+</head>
+<body>
+<script id="dagr-explain-data" type="application/x-ndjson" data-label="Org · team.dagr · 63 B">
+{"description":"Framing word — graph Org","hex":"10","start":0,"stop":1,"value":"kind=DataGraph, header=0, root → abs pos 5 (distance 4)"}
+{"description":"VTable reference — node Team@5","hex":"07","start":5,"stop":6,"value":"→ vtable at abs pos 1"}
+{"description":"VTable — node Team@5","hex":"06","start":1,"stop":2,"value":"3 fields, 8-bit offsets"}
+{"description":"VTable entry — node Team@5","hex":"01","start":2,"stop":3,"value":"[index 0, field name] → abs pos 6"}
+{"description":"VTable entry — node Team@5","hex":"02","start":3,"stop":4,"value":"[index 1, field lead] → abs pos 7"}
+{"description":"VTable entry — node Team@5","hex":"04","start":4,"stop":5,"value":"[index 2, field members] → abs pos 9"}
+{"description":"Forward pointer → field name (utf8) — node Team@5","hex":"0c","start":6,"stop":7,"value":"→ abs pos 10 (fwd 3 bytes)"}
+{"description":"UTF-8 length — field name in node Team@5","hex":"09","start":10,"stop":11,"value":"9 bytes"}
+{"description":"Field name (utf8) — node Team@5","hex":"43 6f 6d 70 69 6c 65 72 73","start":11,"stop":20,"value":"\"Compilers\""}
+{"description":"Bidirectional pointer → field lead (Person) — node Team@5","hex":"71 01","start":7,"stop":9,"value":"→ abs pos 55 (signed offset 46)"}
+{"description":"VTable reference — node Person@55","hex":"09","start":55,"stop":56,"value":"→ vtable at abs pos 50"}
+{"description":"VTable — node Person@55","hex":"08","start":50,"stop":51,"value":"4 fields, 8-bit offsets"}
+{"description":"VTable entry — node Person@55","hex":"01","start":51,"stop":52,"value":"[index 0, field name] → abs pos 56"}
+{"description":"VTable entry — node Person@55","hex":"02","start":52,"stop":53,"value":"[index 1, field age] → abs pos 57"}
+{"description":"VTable entry — node Person@55","hex":"03","start":53,"stop":54,"value":"[index 2, field role] → abs pos 58"}
+{"description":"VTable entry — node Person@55","hex":"00","start":54,"stop":55,"value":"[index 3, field manager] absent (nil)"}
+{"description":"Forward pointer → field name (utf8) — node Person@55","hex":"08","start":56,"stop":57,"value":"→ abs pos 59 (fwd 2 bytes)"}
+{"description":"UTF-8 length — field name in node Person@55","hex":"03","start":59,"stop":60,"value":"3 bytes"}
+{"description":"Field name (utf8) — node Person@55","hex":"41 64 61","start":60,"stop":63,"value":"\"Ada\""}
+{"description":"Field age (u8) — node Person@55","hex":"24","start":57,"stop":58,"value":"36"}
+{"description":"Enum value — field role (Role) in node Person@55","hex":"00","start":58,"stop":59,"value":"engineer (raw: 0)"}
+{"description":"Forward pointer → field members ([Person]) — node Team@5","hex":"28","start":9,"stop":10,"value":"→ abs pos 20 (fwd 10 bytes)"}
+{"description":"Array header — field members ([Person]) in node Team@5","hex":"0c","start":20,"stop":21,"value":"3 elements, elementSize=1 bytes"}
+{"description":"Array entry — field members in node Team@5","hex":"20","start":21,"stop":22,"value":"→ node at abs pos 55"}
+{"description":"Cycle — node Person","hex":"","start":55,"stop":55,"value":"already explained at 55"}
+{"description":"Array entry — field members in node Team@5","hex":"01","start":22,"stop":23,"value":"→ node at abs pos 24"}
+{"description":"VTable reference — node Person@24","hex":"14","start":24,"stop":25,"value":"→ vtable at abs pos 35"}
+{"description":"VTable — node Person@24","hex":"08","start":35,"stop":36,"value":"4 fields, 8-bit offsets"}
+{"description":"VTable entry — node Person@24","hex":"01","start":36,"stop":37,"value":"[index 0, field name] → abs pos 25"}
+{"description":"VTable entry — node Person@24","hex":"02","start":37,"stop":38,"value":"[index 1, field age] → abs pos 26"}
+{"description":"VTable entry — node Person@24","hex":"03","start":38,"stop":39,"value":"[index 2, field role] → abs pos 27"}
+{"description":"VTable entry — node Person@24","hex":"04","start":39,"stop":40,"value":"[index 3, field manager] → abs pos 28"}
+{"description":"Forward pointer → field name (utf8) — node Person@24","hex":"0c","start":25,"stop":26,"value":"→ abs pos 29 (fwd 3 bytes)"}
+{"description":"UTF-8 length — field name in node Person@24","hex":"05","start":29,"stop":30,"value":"5 bytes"}
+{"description":"Field name (utf8) — node Person@24","hex":"47 72 61 63 65","start":30,"stop":35,"value":"\"Grace\""}
+{"description":"Field age (u8) — node Person@24","hex":"2d","start":26,"stop":27,"value":"45"}
+{"description":"Enum value — field role (Role) in node Person@24","hex":"00","start":27,"stop":28,"value":"engineer (raw: 0)"}
+{"description":"Bidirectional pointer → field manager (Person) — node Person@24","hex":"d0","start":28,"stop":29,"value":"→ abs pos 55 (signed offset 26)"}
+{"description":"Cycle — node Person","hex":"","start":55,"stop":55,"value":"already explained at 55"}
+{"description":"Array entry — field members in node Team@5","hex":"11","start":23,"stop":24,"value":"→ node at abs pos 40"}
+{"description":"VTable reference — node Person@40","hex":"09","start":40,"stop":41,"value":"→ vtable at abs pos 35"}
+{"description":"VTable — node Person@40","hex":"08","start":35,"stop":36,"value":"4 fields, 8-bit offsets"}
+{"description":"VTable entry — node Person@40","hex":"01","start":36,"stop":37,"value":"[index 0, field name] → abs pos 41"}
+{"description":"VTable entry — node Person@40","hex":"02","start":37,"stop":38,"value":"[index 1, field age] → abs pos 42"}
+{"description":"VTable entry — node Person@40","hex":"03","start":38,"stop":39,"value":"[index 2, field role] → abs pos 43"}
+{"description":"VTable entry — node Person@40","hex":"04","start":39,"stop":40,"value":"[index 3, field manager] → abs pos 44"}
+{"description":"Forward pointer → field name (utf8) — node Person@40","hex":"0c","start":41,"stop":42,"value":"→ abs pos 45 (fwd 3 bytes)"}
+{"description":"UTF-8 length — field name in node Person@40","hex":"04","start":45,"stop":46,"value":"4 bytes"}
+{"description":"Field name (utf8) — node Person@40","hex":"41 6c 61 6e","start":46,"stop":50,"value":"\"Alan\""}
+{"description":"Field age (u8) — node Person@40","hex":"29","start":42,"stop":43,"value":"41"}
+{"description":"Enum value — field role (Role) in node Person@40","hex":"02","start":43,"stop":44,"value":"writer (raw: 2)"}
+{"description":"Bidirectional pointer → field manager (Person) — node Person@40","hex":"50","start":44,"stop":45,"value":"→ abs pos 55 (signed offset 10)"}
+{"description":"Cycle — node Person","hex":"","start":55,"stop":55,"value":"already explained at 55"}
+</script>
+
+
+<header>
+  <h1>DAGR Buffer Explorer</h1>
+  <span class="sub" id="sub">Paste NDJSON from <code>dagr explain</code> or <code>explainXxx()</code> to visualize the buffer</span>
+  <button class="theme-toggle" type="button" onclick="dagrCycleTheme()" aria-label="Color theme">&#9680; AUTO</button>
+</header>
+
+<div class="layout">
+
+  <!-- Sidebar -->
+  <div class="sidebar">
+    <div class="input-block">
+      <textarea id="ta" placeholder='Paste NDJSON here — one JSON record per line.&#10;&#10;Drag &amp; drop a file onto this area, or use "Open file".&#10;&#10;Example:&#10;{"start":0,"stop":2,"description":"Root offset","value":"...","hex":"1b","hint":null}'></textarea>
+      <div class="toolbar">
+        <button class="btn-primary" id="btn-parse">Parse</button>
+        <label class="btn-secondary" style="display:inline-flex;align-items:center;padding:4px 10px;border-radius:3px;cursor:pointer;font-size:11px;font-weight:600;border:1px solid var(--border);">
+          <input type="file" id="file-in" accept=".ndjson,.jsonl,.txt,.json">
+          Open file
+        </label>
+        <button class="btn-secondary" id="btn-clear">Clear</button>
+      </div>
+      <div class="stats" id="stats"></div>
+    </div>
+    <div class="list-header" id="list-header">Records</div>
+    <div class="record-list" id="rec-list"></div>
+  </div>
+
+  <!-- Right pane -->
+  <div class="right-pane">
+
+    <!-- Tab bar -->
+    <div class="tab-bar">
+      <button class="tab active" id="tab-hex">Hex Grid</button>
+      <button class="tab" id="tab-graph">Graph</button>
+      <div class="tab-spacer"></div>
+      <button class="tab-action btn-secondary" id="btn-fit" style="display:none">⊞ Fit</button>
+    </div>
+
+    <!-- Hex view -->
+    <div class="grid-scroll" id="grid-scroll">
+      <div style="padding:18px;color:var(--dim);font-size:12px;">
+        Paste NDJSON and click <strong style="color:var(--accent)">Parse</strong> to visualize the buffer.
+      </div>
+    </div>
+
+    <!-- Graph view (hidden by default) -->
+    <div class="graph-wrap" id="graph-wrap" style="display:none">
+      <svg id="graph-svg"></svg>
+      <div class="graph-hint">scroll to zoom · drag to pan · click node for details · double-click to go to hex</div>
+    </div>
+
+    <!-- Detail panel (shared) -->
+    <div class="detail" id="detail">
+      <div class="detail-empty">Click a colored region in the grid or a node in the graph to see details.</div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+'use strict';
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════════════════════════════════════
+let records   = [];
+let bufSize   = 0;
+let byteVals  = [];
+let byteColor = [];
+let bytePri   = [];
+let byteAll   = [];
+let selIdx    = -1;
+let selPos    = -1;   // most-recently clicked byte position
+
+let gNodes       = [];   // { pos, type, x, y, w }  (h is constant NH)
+let gEdges       = [];   // { from, to, label, curve }
+let gRootPos     = -1;
+let graphDirty   = true; // needs re-render when tab is shown
+let activeTab    = 'hex';
+
+const NH = 42;  // node height
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// COLOR HELPERS
+// ═══════════════════════════════════════════════════════════════════════════════
+function recColor(rec) {
+  const d = rec.description || '';
+  if (/^Root offset/.test(d))
+    return 'hsl(45,60%,28%)';           // amber      — buffer root
+  if (/^VTable/.test(d))
+    return 'hsl(210,38%,28%)';          // steel blue — vtable structure
+  if (/^(?:Block length|Packed tag|Presence bitset|Nil-bitset|Encoding-bitset)/.test(d))
+    return 'hsl(270,32%,28%)';          // violet     — node structure metadata
+  if (/^(?:Forward|Bidirectional) pointer/.test(d))
+    return 'hsl(22,48%,28%)';           // orange     — pointers
+  if (/^(?:Array|Optional-array|Aligned array)/.test(d))
+    return 'hsl(185,38%,25%)';          // teal       — arrays
+  if (/^Alignment gap/.test(d))
+    return 'hsl(270,32%,28%)';          // violet     — structural padding (same as metadata)
+  if (/^Union/.test(d))
+    return 'hsl(315,32%,26%)';          // pink       — unions
+  if (/^Enum value/.test(d))
+    return 'hsl(82,34%,25%)';           // lime       — enums
+  if (/^Field/.test(d))
+    return 'hsl(150,32%,24%)';          // green      — scalar fields
+  if (/^UTF-8|^String/.test(d))
+    return 'hsl(160,35%,24%)';          // mint       — strings
+  return 'hsl(240,10%,22%)';            // dim grey   — unclassified
+}
+
+function typeHue(name) {
+  let h = 5381;
+  for (let i = 0; i < name.length; i++) h = Math.imul(h, 33) ^ name.charCodeAt(i);
+  return Math.abs(h) % 360;
+}
+function nodeColors(type) {
+  const h = typeHue(type);
+  return { fill: `hsl(${h},38%,25%)`, stroke: `hsl(${h},38%,15%)`, text: '#e8eaf6' };
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// PARSE NDJSON → HEX DATA
+// ═══════════════════════════════════════════════════════════════════════════════
+function parse(text) {
+  records = [];
+  for (const line of text.split('\n')) {
+    const t = line.trim();
+    if (!t) continue;
+    try { records.push(JSON.parse(t)); } catch { /* skip bad lines */ }
+  }
+  if (!records.length) { bufSize = 0; return; }
+
+  bufSize   = Math.max(...records.map(r => r.stop ?? 0));
+  byteVals  = new Array(bufSize).fill(null);
+  byteColor = new Array(bufSize).fill('');
+  bytePri   = new Array(bufSize).fill(-1);
+  byteAll   = Array.from({length: bufSize}, () => []);
+
+  records.forEach((rec, idx) => {
+    const parts = (rec.hex || '').trim().split(/\s+/).filter(h => /^[0-9a-fA-F]{1,2}$/.test(h));
+    const len   = (rec.stop ?? 0) - (rec.start ?? 0);
+    for (let i = 0; i < len; i++) {
+      const pos = rec.start + i;
+      if (pos >= bufSize) break;
+      if (i < parts.length && byteVals[pos] === null)
+        byteVals[pos] = parseInt(parts[i], 16);
+      byteAll[pos].push(idx);
+    }
+  });
+
+  for (let i = 0; i < bufSize; i++) {
+    byteAll[i].sort((a, b) =>
+      (records[a].stop - records[a].start) - (records[b].stop - records[b].start));
+    if (byteAll[i].length) {
+      bytePri[i]   = byteAll[i][0];
+      byteColor[i] = recColor(records[byteAll[i][0]]);
+    }
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// BUILD GRAPH DATA (nodes + edges from NDJSON)
+// ═══════════════════════════════════════════════════════════════════════════════
+function buildGraphData() {
+  const nodeMap = new Map();  // pos → { pos, type }
+  gRootPos = -1;
+
+  // Pass 1: collect all node instances from any record description "— node Type@pos"
+  for (const rec of records) {
+    const m = (rec.description || '').match(/— node (\w+)@(\d+)/);
+    if (m) {
+      const pos = parseInt(m[2]);
+      if (!nodeMap.has(pos)) nodeMap.set(pos, { pos, type: m[1] });
+    }
+  }
+
+  // Root position from "Root offset" record
+  for (const rec of records) {
+    if (/^(Root offset|Framing word)/.test(rec.description || '')) {
+      const m = (rec.value || '').match(/→ abs pos (\d+)/);
+      if (m) { gRootPos = parseInt(m[1]); break; }
+    }
+  }
+
+  // Pass 2: collect edges
+  const edgeSet = new Set();
+  const rawEdges = [];
+
+  for (const rec of records) {
+    const desc = rec.description || '';
+    const val  = rec.value || '';
+
+    // Bidirectional / Forward pointer → field X (T) — node Y@pos
+    const ptrM = desc.match(/(?:Bidirectional|Forward) pointer → field (\w+) [^—]+— node \w+@(\d+)/);
+    if (ptrM) {
+      const srcPos = parseInt(ptrM[2]);
+      const vm = val.match(/→ abs pos (\d+)/);
+      if (vm) {
+        const tgtPos = parseInt(vm[1]);
+        if (nodeMap.has(srcPos) && nodeMap.has(tgtPos)) {
+          const key = `${srcPos}>${tgtPos}:${ptrM[1]}`;
+          if (!edgeSet.has(key)) { edgeSet.add(key); rawEdges.push({ from: srcPos, to: tgtPos, label: ptrM[1] }); }
+        }
+      }
+    }
+
+    // Array entry — field X in node Y@pos  →  "→ node at abs pos N"
+    const arrM = desc.match(/Array entry — field (\w+) in node \w+@(\d+)/);
+    if (arrM) {
+      const srcPos = parseInt(arrM[2]);
+      const vm = val.match(/→ node at abs pos (\d+)/);
+      if (vm) {
+        const tgtPos = parseInt(vm[1]);
+        if (nodeMap.has(srcPos) && nodeMap.has(tgtPos)) {
+          const key = `${srcPos}>${tgtPos}:${arrM[1]}[]`;
+          if (!edgeSet.has(key)) { edgeSet.add(key); rawEdges.push({ from: srcPos, to: tgtPos, label: arrM[1] + '[]' }); }
+        }
+      }
+    }
+  }
+
+  // Inline children (packed nodes, union variants): no pointer names them, but each lies
+  // inside its parent's bytes. A node's extent is its block: [pos, end of its length + N).
+  // The parent is the smallest other extent around it, and the record that opens the child
+  // (e.g. "Block length — field reply (…) in node FeedPost@1") names the field.
+  const extent = new Map();
+  for (const rec of records) {
+    const m = (rec.description || '').match(/^Block length — node \w+@(\d+)/);
+    const n = (rec.value || '').match(/^(\d+) bytes/);
+    if (m && n) extent.set(parseInt(m[1]), [parseInt(m[1]), rec.stop + parseInt(n[1])]);
+  }
+  const linked = new Set(rawEdges.map(e => e.to));
+  for (const [pos, [lo, hi]] of extent) {
+    if (pos === gRootPos || linked.has(pos)) continue;
+    let parent = -1, best = Infinity;
+    for (const [p, [plo, phi]] of extent) {
+      if (p !== pos && plo <= lo && hi <= phi && phi - plo < best) { parent = p; best = phi - plo; }
+    }
+    if (parent < 0) continue;
+    let label = '';
+    for (const rec of records) {
+      if (rec.start !== pos) continue;
+      const f = (rec.description || '').match(/field (\w+)/);
+      if (f) { label = f[1]; break; }
+    }
+    rawEdges.push({ from: parent, to: pos, label: label || 'inline' });
+  }
+
+  // Merge parallel edges (same pair, different labels → comma-join)
+  const mergeKey = e => `${e.from}>${e.to}`;
+  const merged = new Map();
+  for (const e of rawEdges) {
+    const k = mergeKey(e);
+    if (merged.has(k)) merged.get(k).labels.push(e.label);
+    else merged.set(k, { from: e.from, to: e.to, labels: [e.label] });
+  }
+
+  // Mark opposite pairs (A→B and B→A both exist) → curve them apart
+  const pairSet = new Set(merged.keys());
+  gEdges = [...merged.values()].map(e => ({
+    from:  e.from,
+    to:    e.to,
+    label: e.labels.join(', '),
+    curve: pairSet.has(`${e.to}>${e.from}`) ? 18 : 0,
+  }));
+
+  // Assign widths; positions will be set by layout
+  gNodes = [...nodeMap.values()].map(n => ({
+    ...n,
+    w: Math.max(84, n.type.length * 8 + 28),
+    x: 0, y: 0,
+  }));
+
+  graphDirty = true;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// FORCE-DIRECTED LAYOUT  (Fruchterman–Reingold)
+// ═══════════════════════════════════════════════════════════════════════════════
+function layoutGraph(W, H) {
+  const n = gNodes.length;
+  if (n === 0) return;
+
+  const posIdx = new Map(gNodes.map((nd, i) => [nd.pos, i]));
+
+  // A buffer is usually a tree or DAG under its root: lay it out in layers, depth from left
+  // to right and children in buffer order, which reads like the data. The force layout below
+  // is the fallback for what the root does not reach.
+  if (gRootPos >= 0 && posIdx.has(gRootPos)) {
+    const kids = new Map();
+    for (const e of gEdges) {
+      if (!kids.has(e.from)) kids.set(e.from, []);
+      kids.get(e.from).push(e.to);
+    }
+    const depth = new Map([[gRootPos, 0]]);
+    const queue = [gRootPos];
+    while (queue.length) {
+      const p = queue.shift();
+      for (const c of (kids.get(p) || []).slice().sort((x, y) => x - y)) {
+        if (!depth.has(c)) { depth.set(c, depth.get(p) + 1); queue.push(c); }
+      }
+    }
+    if (depth.size === n) {
+      const layers = [];
+      for (const nd of gNodes) (layers[depth.get(nd.pos)] ||= []).push(nd);
+      const colW = Math.max(...gNodes.map(nd => nd.w)) + 90, rowH = NH + 34;
+      layers.forEach((layer, d) => {
+        layer.sort((x, y) => x.pos - y.pos);
+        layer.forEach((nd, i) => {
+          nd.x = 60 + colW * d + nd.w / 2;
+          nd.y = 60 + NH / 2 + rowH * i + (Math.max(...layers.map(l => l.length)) - layer.length) * rowH / 2;
+          nd.vx = 0; nd.vy = 0;
+        });
+      });
+      return;
+    }
+  }
+
+  // Initial positions: root at top-center, rest on a circle
+  const cx = W / 2, cy = H / 2;
+  const R  = Math.min(W, H) * 0.42;
+  const rootI = gRootPos >= 0 ? (posIdx.get(gRootPos) ?? 0) : 0;
+  gNodes.forEach((nd, i) => {
+    const offset = i - rootI;
+    const angle  = (2 * Math.PI * offset) / n - Math.PI / 2;
+    nd.x = cx + R * Math.cos(angle);
+    nd.y = cy + R * Math.sin(angle);
+    nd.vx = 0; nd.vy = 0;
+  });
+
+  const k = Math.sqrt((W * H) / n) * 1.8;
+  const ITERS = 300;
+
+  for (let it = 0; it < ITERS; it++) {
+    const cool = 1 - it / ITERS;
+    const temp = cool * Math.min(W, H) * 0.12;
+
+    // reset forces
+    gNodes.forEach(nd => { nd.dx = 0; nd.dy = 0; });
+
+    // Repulsion between every pair — stronger collision force when nodes overlap
+    for (let i = 0; i < n; i++) {
+      for (let j = i + 1; j < n; j++) {
+        const a = gNodes[i], b = gNodes[j];
+        let dx = b.x - a.x, dy = b.y - a.y;
+        const dist = Math.sqrt(dx*dx + dy*dy) || 0.01;
+        const minDist = (a.w + b.w) / 2 + NH + 20;
+        const f = dist < minDist
+          ? k * k / Math.max(dist, 1) + (minDist - dist) * 3
+          : k * k / dist;
+        dx /= dist; dy /= dist;
+        a.dx -= f * dx; a.dy -= f * dy;
+        b.dx += f * dx; b.dy += f * dy;
+      }
+    }
+
+    // Attraction along edges
+    for (const e of gEdges) {
+      const si = posIdx.get(e.from), ti = posIdx.get(e.to);
+      if (si == null || ti == null || si === ti) continue;
+      const a = gNodes[si], b = gNodes[ti];
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const dist = Math.sqrt(dx*dx + dy*dy) || 0.01;
+      const f = dist * dist / k;
+      const nx = dx / dist, ny = dy / dist;
+      a.dx += f * nx; a.dy += f * ny;
+      b.dx -= f * nx; b.dy -= f * ny;
+    }
+
+    // Light gravity toward center (prevents disconnected drift)
+    gNodes.forEach(nd => {
+      nd.dx += (cx - nd.x) * 0.008;
+      nd.dy += (cy - nd.y) * 0.008;
+    });
+
+    // Apply with cooling + clamp
+    const pad = 60;
+    gNodes.forEach(nd => {
+      const disp = Math.sqrt(nd.dx*nd.dx + nd.dy*nd.dy) || 0.01;
+      const d = Math.min(disp, temp);
+      nd.x += (nd.dx / disp) * d;
+      nd.y += (nd.dy / disp) * d;
+      nd.x = Math.max(pad + nd.w/2, Math.min(W - pad - nd.w/2, nd.x));
+      nd.y = Math.max(pad + NH/2,   Math.min(H - pad - NH/2,   nd.y));
+    });
+  }
+
+  // Post-process: explicitly separate any remaining overlapping pairs
+  const pad = 60;
+  for (let pass = 0; pass < 30; pass++) {
+    let moved = false;
+    for (let i = 0; i < n; i++) {
+      for (let j = i + 1; j < n; j++) {
+        const a = gNodes[i], b = gNodes[j];
+        const dx = b.x - a.x, dy = b.y - a.y;
+        const dist = Math.sqrt(dx*dx + dy*dy) || 0.01;
+        const minDist = (a.w + b.w) / 2 + NH + 10;
+        if (dist < minDist) {
+          const push = (minDist - dist) / 2 + 1;
+          const nx = dx / dist, ny = dy / dist;
+          a.x -= push * nx; a.y -= push * ny;
+          b.x += push * nx; b.y += push * ny;
+          a.x = Math.max(pad + a.w/2, Math.min(W - pad - a.w/2, a.x));
+          a.y = Math.max(pad + NH/2,  Math.min(H - pad - NH/2,  a.y));
+          b.x = Math.max(pad + b.w/2, Math.min(W - pad - b.w/2, b.x));
+          b.y = Math.max(pad + NH/2,  Math.min(H - pad - NH/2,  b.y));
+          moved = true;
+        }
+      }
+    }
+    if (!moved) break;
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// GRAPH RENDER  (SVG)
+// ═══════════════════════════════════════════════════════════════════════════════
+const SVG_NS = 'http://www.w3.org/2000/svg';
+function svgEl(tag, attrs) {
+  const el = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+  return el;
+}
+
+// Intersection of line from (cx,cy)→(tx,ty) with rectangle border
+function borderPt(cx, cy, hw, hh, tx, ty) {
+  const dx = tx - cx, dy = ty - cy;
+  if (!dx && !dy) return {x: cx, y: cy};
+  const t = Math.min(
+    dx ? hw / Math.abs(dx) : Infinity,
+    dy ? hh / Math.abs(dy) : Infinity
+  );
+  return { x: cx + dx * t, y: cy + dy * t };
+}
+
+function curvePt(sp, ep, curve) {
+  // Quadratic bezier control point: midpoint offset perpendicularly
+  const mx = (sp.x + ep.x) / 2, my = (sp.y + ep.y) / 2;
+  const dx = ep.x - sp.x, dy = ep.y - sp.y;
+  const len = Math.sqrt(dx*dx + dy*dy) || 1;
+  return { x: mx - (dy/len) * curve, y: my + (dx/len) * curve };
+}
+
+function pathD(sp, ep, cp) {
+  if (!cp) return `M${sp.x.toFixed(1)},${sp.y.toFixed(1)}L${ep.x.toFixed(1)},${ep.y.toFixed(1)}`;
+  return `M${sp.x.toFixed(1)},${sp.y.toFixed(1)}Q${cp.x.toFixed(1)},${cp.y.toFixed(1)} ${ep.x.toFixed(1)},${ep.y.toFixed(1)}`;
+}
+
+let gPanX = 0, gPanY = 0, gScale = 1;
+let gDragging = false, gDragStart = null;
+let gSelNodePos = -1;
+
+function applyTransform() {
+  const g = document.querySelector('#graph-svg .g-root');
+  if (g) g.setAttribute('transform', `translate(${gPanX.toFixed(1)},${gPanY.toFixed(1)}) scale(${gScale.toFixed(4)})`);
+}
+
+function renderGraph() {
+  const svg = document.getElementById('graph-svg');
+  const W   = svg.clientWidth  || 800;
+  const H   = svg.clientHeight || 500;
+
+  if (!gNodes.length) {
+    svg.innerHTML = `<text x="${W/2}" y="${H/2}" text-anchor="middle" fill="#6c7086" font-size="13" font-family="monospace">No node structure detected. Make sure describe uses @nodeId suffix.</text>`;
+    return;
+  }
+
+  layoutGraph(W, H);
+
+  gPanX = 0; gPanY = 0; gScale = 1;
+
+  const posIdx = new Map(gNodes.map((nd, i) => [nd.pos, i]));
+
+  // Build SVG
+  svg.innerHTML = '';
+
+  // Defs: arrowhead markers
+  const defs = svgEl('defs', {});
+  // normal arrow
+  const mkNorm = svgEl('marker', { id:'arr', viewBox:'0 -4 10 8', refX:'9', refY:'0', markerWidth:'7', markerHeight:'7', orient:'auto' });
+  mkNorm.appendChild(svgEl('path', { d:'M0,-4L10,0L0,4Z', fill:'#6c7086' }));
+  defs.appendChild(mkNorm);
+  // selected arrow
+  const mkSel = svgEl('marker', { id:'arr-sel', viewBox:'0 -4 10 8', refX:'9', refY:'0', markerWidth:'7', markerHeight:'7', orient:'auto' });
+  mkSel.appendChild(svgEl('path', { d:'M0,-4L10,0L0,4Z', fill:'#89b4fa' }));
+  defs.appendChild(mkSel);
+  svg.appendChild(defs);
+
+  const root = svgEl('g', { class:'g-root' });
+
+  // ── Edges ────────────────────────────────────────────────────────────────
+  const edgeGroup = svgEl('g', { class:'g-edges' });
+  for (const e of gEdges) {
+    const si = posIdx.get(e.from), ti = posIdx.get(e.to);
+    if (si == null || ti == null) continue;
+    const sn = gNodes[si], tn = gNodes[ti];
+
+    const cp = e.curve ? curvePt(
+      { x: sn.x, y: sn.y },
+      { x: tn.x, y: tn.y },
+      e.curve
+    ) : null;
+
+    // Edge endpoints on node borders
+    const refS = cp ? cp : { x: tn.x, y: tn.y };
+    const refT = cp ? cp : { x: sn.x, y: sn.y };
+    const sp = borderPt(sn.x, sn.y, sn.w/2 + 2, NH/2 + 2, refS.x, refS.y);
+    const ep = borderPt(tn.x, tn.y, tn.w/2 + 2, NH/2 + 2, refT.x, refT.y);
+
+    const gEdge = svgEl('g', { class:'gedge', 'data-from': e.from, 'data-to': e.to });
+
+    const path = svgEl('path', {
+      d: pathD(sp, ep, cp),
+      fill: 'none',
+      stroke: '#4a4a6a',
+      'stroke-width': '1.4',
+      'marker-end': 'url(#arr)',
+    });
+    gEdge.appendChild(path);
+
+    // Label at midpoint
+    if (e.label) {
+      const mx = cp ? (sp.x + 2*cp.x + ep.x)/4 : (sp.x + ep.x)/2;
+      const my = cp ? (sp.y + 2*cp.y + ep.y)/4 : (sp.y + ep.y)/2;
+      // perpendicular offset for label
+      const dx = ep.x - sp.x, dy = ep.y - sp.y;
+      const len = Math.sqrt(dx*dx + dy*dy) || 1;
+      const lx = mx - (dy/len) * 9;
+      const ly = my + (dx/len) * 9;
+      const lbl = svgEl('text', {
+        x: lx.toFixed(1), y: ly.toFixed(1),
+        class: 'edge-label',
+        'text-anchor': 'middle',
+        'dominant-baseline': 'middle',
+      });
+      lbl.textContent = e.label;
+      gEdge.appendChild(lbl);
+    }
+
+    edgeGroup.appendChild(gEdge);
+  }
+  root.appendChild(edgeGroup);
+
+  // ── Nodes ────────────────────────────────────────────────────────────────
+  const nodeGroup = svgEl('g', { class:'g-nodes' });
+  for (const nd of gNodes) {
+    const c  = nodeColors(nd.type);
+    const isRoot = nd.pos === gRootPos;
+
+    const g = svgEl('g', {
+      class: 'gnode' + (isRoot ? ' root-node' : ''),
+      'data-pos': nd.pos,
+    });
+
+    const rx = (nd.x - nd.w/2).toFixed(1);
+    const ry = (nd.y - NH/2).toFixed(1);
+    const rect = svgEl('rect', {
+      x: rx, y: ry,
+      width: nd.w, height: NH,
+      rx: 6, ry: 6,
+      fill: c.fill,
+      stroke: isRoot ? '#89b4fa' : c.stroke,
+      'stroke-width': isRoot ? '2' : '1.2',
+    });
+    g.appendChild(rect);
+
+    // Type name
+    const t1 = svgEl('text', {
+      x: nd.x.toFixed(1),
+      y: (nd.y - 6).toFixed(1),
+      'text-anchor': 'middle',
+      'dominant-baseline': 'middle',
+      fill: c.text,
+      'font-size': '12',
+      'font-weight': '600',
+      'font-family': 'IBM Plex Mono,ui-monospace,monospace',
+    });
+    t1.textContent = nd.type;
+    g.appendChild(t1);
+
+    // @position
+    const t2 = svgEl('text', {
+      x: nd.x.toFixed(1),
+      y: (nd.y + 10).toFixed(1),
+      'text-anchor': 'middle',
+      'dominant-baseline': 'middle',
+      fill: c.text,
+      opacity: '0.6',
+      'font-size': '10',
+      'font-family': 'IBM Plex Mono,ui-monospace,monospace',
+    });
+    t2.textContent = `@${nd.pos}`;
+    g.appendChild(t2);
+
+    // ROOT badge
+    if (isRoot) {
+      const badge = svgEl('rect', {
+        x: (nd.x + nd.w/2 - 28).toFixed(1),
+        y: (nd.y - NH/2 - 9).toFixed(1),
+        width: 28, height: 11,
+        rx: 3, ry: 3,
+        fill: '#89b4fa',
+      });
+      g.appendChild(badge);
+      const bt = svgEl('text', {
+        x: (nd.x + nd.w/2 - 14).toFixed(1),
+        y: (nd.y - NH/2 - 3).toFixed(1),
+        'text-anchor': 'middle',
+        'dominant-baseline': 'middle',
+        fill: '#1e1e2e',
+        'font-size': '8',
+        'font-weight': '700',
+        'font-family': 'IBM Plex Mono,ui-monospace,monospace',
+      });
+      bt.textContent = 'ROOT';
+      g.appendChild(bt);
+    }
+
+    g.addEventListener('click',    e => { e.stopPropagation(); onNodeClick(nd.pos); });
+    g.addEventListener('dblclick', e => { e.stopPropagation(); onNodeDblClick(nd.pos); });
+    nodeGroup.appendChild(g);
+  }
+  root.appendChild(nodeGroup);
+  svg.appendChild(root);
+
+  // Restore graph selection highlight if any
+  if (gSelNodePos >= 0) highlightGraphNode(gSelNodePos);
+  graphDirty = false;
+}
+
+function highlightGraphNode(pos) {
+  document.querySelectorAll('.gnode.sel').forEach(el => el.classList.remove('sel'));
+  document.querySelectorAll('.gedge path').forEach(el => {
+    el.setAttribute('stroke', '#4a4a6a');
+    el.setAttribute('marker-end', 'url(#arr)');
+    el.setAttribute('opacity', '1');
+  });
+  document.querySelectorAll('.edge-label').forEach(el => el.setAttribute('fill', '#aaa'));
+
+  if (pos < 0) return;
+  const g = document.querySelector(`.gnode[data-pos="${pos}"]`);
+  if (g) g.classList.add('sel');
+
+  // Highlight connected edges
+  document.querySelectorAll('.gedge').forEach(el => {
+    const from = parseInt(el.dataset.from), to = parseInt(el.dataset.to);
+    if (from === pos || to === pos) {
+      const p = el.querySelector('path');
+      if (p) { p.setAttribute('stroke', '#89b4fa'); p.setAttribute('marker-end', 'url(#arr-sel)'); }
+      const lbl = el.querySelector('text');
+      if (lbl) lbl.setAttribute('fill', '#89b4fa');
+    } else {
+      const p = el.querySelector('path');
+      if (p) p.setAttribute('opacity', '0.3');
+      const lbl = el.querySelector('text');
+      if (lbl) lbl.setAttribute('opacity', '0.3');
+    }
+  });
+}
+
+function fitGraph() {
+  if (!gNodes.length) return;
+  const svg = document.getElementById('graph-svg');
+  const W = svg.clientWidth || 800, H = svg.clientHeight || 500;
+  const xs = gNodes.map(n => n.x), ys = gNodes.map(n => n.y);
+  const minX = Math.min(...xs) - 60, maxX = Math.max(...xs) + 60;
+  const minY = Math.min(...ys) - 40, maxY = Math.max(...ys) + 40;
+  const cw = maxX - minX, ch = maxY - minY;
+  const s  = Math.min((W - 40) / cw, (H - 40) / ch, 2);
+  gScale = s;
+  gPanX  = (W - cw * s) / 2 - minX * s;
+  gPanY  = (H - ch * s) / 2 - minY * s;
+  applyTransform();
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// GRAPH INTERACTIONS
+// ═══════════════════════════════════════════════════════════════════════════════
+function onNodeClick(pos) {
+  gSelNodePos = pos;
+  highlightGraphNode(pos);
+  // Find the first record associated with this node
+  const idx = records.findIndex(r => {
+    const m = (r.description || '').match(/— node \w+@(\d+)/);
+    return m && parseInt(m[1]) === pos;
+  });
+  if (idx >= 0) {
+    selIdx = idx;
+    document.querySelectorAll('.rec-item.active').forEach(el => el.classList.remove('active'));
+    const item = document.querySelector(`.rec-item[data-idx="${idx}"]`);
+    if (item) { item.classList.add('active'); item.scrollIntoView({block:'nearest'}); }
+    renderDetail(idx);
+  }
+}
+
+function onNodeDblClick(pos) {
+  onNodeClick(pos);
+  showTab('hex');
+  // Scroll hex grid to this node's position
+  const hb = document.querySelector(`.hb[data-pos="${pos}"]`);
+  if (hb) hb.scrollIntoView({block:'center', inline:'nearest'});
+}
+
+// SVG pan & zoom
+const svgEl2 = document.getElementById('graph-svg');
+
+svgEl2.addEventListener('wheel', e => {
+  e.preventDefault();
+  const rect = svgEl2.getBoundingClientRect();
+  const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+  const f = e.deltaY < 0 ? 1.12 : 1/1.12;
+  gPanX = mx + (gPanX - mx) * f;
+  gPanY = my + (gPanY - my) * f;
+  gScale *= f;
+  applyTransform();
+}, { passive: false });
+
+svgEl2.addEventListener('mousedown', e => {
+  if (e.target.closest('.gnode')) return;
+  gDragging = true;
+  gDragStart = { x: e.clientX - gPanX, y: e.clientY - gPanY };
+  e.preventDefault();
+});
+window.addEventListener('mousemove', e => {
+  if (!gDragging) return;
+  gPanX = e.clientX - gDragStart.x;
+  gPanY = e.clientY - gDragStart.y;
+  applyTransform();
+});
+window.addEventListener('mouseup', () => { gDragging = false; });
+
+document.getElementById('btn-fit').addEventListener('click', fitGraph);
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// TAB SWITCHING
+// ═══════════════════════════════════════════════════════════════════════════════
+function showTab(name) {
+  activeTab = name;
+  document.getElementById('grid-scroll').style.display  = name === 'hex'   ? '' : 'none';
+  document.getElementById('graph-wrap').style.display   = name === 'graph' ? '' : 'none';
+  document.getElementById('btn-fit').style.display      = name === 'graph' ? '' : 'none';
+  document.getElementById('tab-hex').classList.toggle('active',   name === 'hex');
+  document.getElementById('tab-graph').classList.toggle('active', name === 'graph');
+
+  if (name === 'graph' && graphDirty && records.length) {
+    renderGraph();
+    fitGraph();
+  }
+}
+
+document.getElementById('tab-hex').addEventListener('click',   () => showTab('hex'));
+document.getElementById('tab-graph').addEventListener('click', () => showTab('graph'));
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// HEX GRID RENDER
+// ═══════════════════════════════════════════════════════════════════════════════
+function buildGrid() {
+  const scroll = document.getElementById('grid-scroll');
+  if (!bufSize) {
+    scroll.innerHTML = '<div style="padding:18px;color:var(--dim);font-size:12px;">No valid records found.</div>';
+    return;
+  }
+
+  const COLS = 16;
+  const rows = Math.ceil(bufSize / COLS);
+  const frag = document.createDocumentFragment();
+  const grid = document.createElement('div');
+  grid.className = 'hex-grid';
+
+  for (let r = 0; r < rows; r++) {
+    const row = document.createElement('div');
+    row.className = 'hex-row';
+
+    const off = document.createElement('div');
+    off.className = 'h-off';
+    off.textContent = '0x' + (r * COLS).toString(16).padStart(4,'0').toUpperCase();
+    row.appendChild(off);
+
+    const g0  = document.createElement('div'); g0.className  = 'h-grp';
+    const g1  = document.createElement('div'); g1.className  = 'h-grp';
+    const gap = document.createElement('div'); gap.className = 'h-gap';
+    const sep = document.createElement('div'); sep.className = 'h-sep'; sep.textContent = '│';
+    const asc = document.createElement('div'); asc.className = 'h-ascii';
+
+    for (let c = 0; c < COLS; c++) {
+      const pos = r * COLS + c;
+      const grp = c < 8 ? g0 : g1;
+
+      const hb = document.createElement('div');
+      hb.className = 'hb';
+      if (pos < bufSize) {
+        hb.dataset.pos = pos;
+        const v = byteVals[pos], pr = bytePri[pos];
+        hb.textContent = v !== null ? v.toString(16).padStart(2,'0').toUpperCase() : '??';
+        if (v === null) hb.classList.add('unknown');
+        if (pr >= 0) { hb.style.background = byteColor[pos]; hb.style.color = '#cdd6f4'; }
+        else hb.classList.add('empty');
+        hb.title = pr >= 0 ? records[pr].description || '' : '';
+        hb.addEventListener('click', onCellClick);
+      } else {
+        hb.classList.add('empty');
+      }
+      grp.appendChild(hb);
+
+      const ab = document.createElement('div');
+      ab.className = 'ab';
+      if (pos < bufSize) {
+        ab.dataset.pos = pos;
+        const v = byteVals[pos];
+        ab.textContent = (v !== null && v >= 32 && v < 127) ? String.fromCharCode(v) : '·';
+        if (bytePri[pos] >= 0) ab.addEventListener('click', onCellClick);
+      }
+      asc.appendChild(ab);
+    }
+
+    row.appendChild(g0); row.appendChild(gap); row.appendChild(g1);
+    row.appendChild(sep); row.appendChild(asc);
+    grid.appendChild(row);
+  }
+  frag.appendChild(grid);
+  scroll.innerHTML = '';
+  scroll.appendChild(frag);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// RECORD LIST
+// ═══════════════════════════════════════════════════════════════════════════════
+function buildList() {
+  const list = document.getElementById('rec-list');
+  document.getElementById('list-header').textContent =
+    `${records.length} record${records.length !== 1 ? 's' : ''}`;
+  list.innerHTML = '';
+
+  const frag = document.createDocumentFragment();
+  records.forEach((rec, idx) => {
+    const item = document.createElement('div');
+    const hint = rec.hint && rec.hint !== 'null' ? rec.hint : '';
+    const hintCls = /^Error/i.test(hint) ? ' has-error' : hint ? ' has-warn' : '';
+    item.className = 'rec-item' + hintCls;
+    item.dataset.idx = idx;
+
+    const sw = document.createElement('div');
+    sw.className = 'swatch';
+    sw.style.background = recColor(rec);
+
+    const txt  = document.createElement('div'); txt.className = 'rec-text';
+    const desc = document.createElement('div'); desc.className = 'rec-desc';
+    desc.textContent = rec.description || '(no description)';
+    const rng = document.createElement('div'); rng.className = 'rec-range';
+    const span = rec.stop - rec.start;
+    rng.textContent = `${rec.start}–${rec.stop-1}  (${span} byte${span!==1?'s':''})`;
+
+    txt.appendChild(desc); txt.appendChild(rng);
+    item.appendChild(sw); item.appendChild(txt);
+    item.addEventListener('click', () => selectRecord(idx, true));
+    frag.appendChild(item);
+  });
+  list.appendChild(frag);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// SELECTION
+// ═══════════════════════════════════════════════════════════════════════════════
+function onCellClick(e) {
+  const pos = parseInt(e.currentTarget.dataset.pos);
+  if (isNaN(pos) || pos >= bufSize) return;
+  const pri = bytePri[pos];
+  if (pri < 0) return;
+  selPos = pos;
+  if (selIdx >= 0 && byteAll[pos].includes(selIdx)) {
+    const cur  = byteAll[pos].indexOf(selIdx);
+    selectRecord(byteAll[pos][(cur + 1) % byteAll[pos].length], false);
+  } else {
+    selectRecord(pri, false);
+  }
+}
+
+function navigateByte(delta) {
+  if (selIdx < 0) return;
+  const rec = records[selIdx];
+  let nextPos = delta > 0 ? rec.stop : rec.start - 1;
+  // skip over gap bytes that belong to no record
+  while (nextPos >= 0 && nextPos < bufSize && bytePri[nextPos] < 0) nextPos += delta;
+  if (nextPos < 0 || nextPos >= bufSize) return;
+  const pri = bytePri[nextPos];
+  if (pri < 0) return;
+  // when going left, land on the start of that block, not its last byte
+  selPos = delta > 0 ? nextPos : records[pri].start;
+  selectRecord(pri, true);
+}
+
+function selectRecord(idx, scrollGrid) {
+  selIdx = idx;
+
+  document.querySelectorAll('.hb.sel, .ab.sel').forEach(el => el.classList.remove('sel'));
+  if (idx >= 0) {
+    const rec = records[idx];
+    for (let pos = rec.start; pos < rec.stop; pos++) {
+      document.querySelector(`.hb[data-pos="${pos}"]`)?.classList.add('sel');
+      document.querySelector(`.ab[data-pos="${pos}"]`)?.classList.add('sel');
+    }
+    if (scrollGrid) {
+      document.querySelector(`.hb[data-pos="${rec.start}"]`)?.scrollIntoView({block:'nearest', inline:'nearest'});
+    }
+    // Sync graph node highlight if description contains @pos
+    const m = (rec.description || '').match(/— node \w+@(\d+)/);
+    if (m) {
+      gSelNodePos = parseInt(m[1]);
+      if (activeTab === 'graph') highlightGraphNode(gSelNodePos);
+    }
+  }
+
+  document.querySelectorAll('.rec-item.active').forEach(el => el.classList.remove('active'));
+  const item = document.querySelector(`.rec-item[data-idx="${idx}"]`);
+  if (item) { item.classList.add('active'); item.scrollIntoView({block:'nearest'}); }
+
+  renderDetail(idx);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// DETAIL PANEL
+// ═══════════════════════════════════════════════════════════════════════════════
+function renderDetail(idx) {
+  const panel = document.getElementById('detail');
+  if (idx < 0) {
+    panel.innerHTML = '<div class="detail-empty">Click a colored region in the grid or a node in the graph to see details.</div>';
+    return;
+  }
+  const rec = records[idx];
+  const span = rec.stop - rec.start;
+  const s0 = '0x' + rec.start.toString(16).padStart(4,'0').toUpperCase();
+  const s1 = '0x' + Math.max(rec.start, rec.stop-1).toString(16).padStart(4,'0').toUpperCase();
+
+  const rows = [];
+  rows.push(drow('Range', `<span class="dval range">${s0}–${s1} &nbsp;(${rec.start}–${rec.stop-1}, &nbsp;${span} byte${span!==1?'s':''})</span>`));
+  rows.push(drow('Description', `<span class="dval">${linkifyDesc(esc(rec.description ?? ''))}</span>`));
+  rows.push(drow('Value', `<span class="dval">${linkifyValue(esc(rec.value ?? ''))}</span>`));
+  if (rec.hex) rows.push(drow('Hex', `<span class="dval hex">${esc(rec.hex)}</span>`));
+  if (rec.hint && rec.hint !== 'null')
+    rows.push(drow('Hint', `<span class="dval hint">⚠ ${esc(rec.hint)}</span>`));
+
+  const pos = rec.start;
+  if (pos < bufSize) {
+    const others = byteAll[pos].filter(i => i !== idx);
+    if (others.length) {
+      const html = others.map(i =>
+        `<span style="cursor:pointer;text-decoration:underline" onclick="selectRecord(${i},false)">[${i}] ${esc((records[i].description??'').slice(0,50))}</span>`
+      ).join('<br>');
+      rows.push(drow(`Also at ${pos}`, `<span class="dval others">${html}</span>`));
+    }
+  }
+  panel.innerHTML = rows.join('');
+}
+
+function drow(label, valueHTML) {
+  return `<div class="drow"><span class="dlabel">${label}</span>${valueHTML}</div>`;
+}
+function esc(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function jumpToPos(pos) {
+  // find the primary record at this position (lowest-priority = widest span first,
+  // or just the first record whose start === pos)
+  let idx = records.findIndex(r => r.start === pos);
+  if (idx < 0 && pos < bufSize) {
+    idx = byteAll[pos]?.[0] ?? -1;
+  }
+  showTab('hex');
+  if (idx >= 0) selectRecord(idx, true);
+}
+
+function linkifyValue(text) {
+  return String(text).replace(/abs pos (\d+)/g, (match, num) => {
+    return `abs pos <span class="pos-link" onclick="jumpToPos(${num})">${num}</span>`;
+  });
+}
+
+function linkifyDesc(text) {
+  // Make "Type@pos" tokens clickable (e.g. "Person@15" → jump to pos 15).
+  return String(text).replace(/(\w+)@(\d+)/g, (match, type, num) => {
+    return `<span class="pos-link" onclick="jumpToPos(${num})">${type}@${num}</span>`;
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// ORCHESTRATE
+// ═══════════════════════════════════════════════════════════════════════════════
+function run(text) {
+  selIdx = -1; gSelNodePos = -1;
+  parse(text);
+  buildGraphData();
+  buildGrid();
+  buildList();
+
+  const stats = document.getElementById('stats');
+  if (bufSize > 0) {
+    const known = byteVals.filter(v => v !== null).length;
+    stats.textContent = `${records.length} records · ${bufSize} bytes · ${known} reconstructed · ${gNodes.length} nodes · ${gEdges.length} edges`;
+  } else {
+    stats.textContent = records.length ? 'No byte ranges found.' : 'No records parsed.';
+  }
+
+  document.getElementById('detail').innerHTML =
+    '<div class="detail-empty">Click a colored region in the grid or a node in the graph to see details.</div>';
+
+  // Re-render graph if currently visible; otherwise mark dirty
+  if (activeTab === 'graph') { renderGraph(); fitGraph(); }
+  else graphDirty = true;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// EVENT WIRING
+// ═══════════════════════════════════════════════════════════════════════════════
+document.getElementById('btn-parse').addEventListener('click', () => run(document.getElementById('ta').value));
+
+document.getElementById('btn-clear').addEventListener('click', () => {
+  document.getElementById('ta').value = '';
+  records = []; bufSize = 0; selIdx = -1; gNodes = []; gEdges = []; gRootPos = -1;
+  document.getElementById('grid-scroll').innerHTML =
+    '<div style="padding:18px;color:var(--dim);font-size:12px;">Paste NDJSON and click <strong style="color:var(--accent)">Parse</strong> to visualize the buffer.</div>';
+  document.getElementById('graph-svg').innerHTML = '';
+  document.getElementById('rec-list').innerHTML = '';
+  document.getElementById('list-header').textContent = 'Records';
+  document.getElementById('stats').textContent = '';
+  document.getElementById('detail').innerHTML =
+    '<div class="detail-empty">Click a colored region in the grid or a node in the graph to see details.</div>';
+  graphDirty = true;
+});
+
+document.getElementById('file-in').addEventListener('change', e => {
+  const f = e.target.files[0]; if (!f) return;
+  const reader = new FileReader();
+  reader.onload = ev => { document.getElementById('ta').value = ev.target.result; run(ev.target.result); };
+  reader.readAsText(f);
+  e.target.value = '';
+});
+
+const ta = document.getElementById('ta');
+ta.addEventListener('dragover',  e => { e.preventDefault(); ta.classList.add('drag-over'); });
+ta.addEventListener('dragleave', ()  => ta.classList.remove('drag-over'));
+ta.addEventListener('drop', e => {
+  e.preventDefault(); ta.classList.remove('drag-over');
+  const f = e.dataTransfer.files[0]; if (!f) return;
+  const reader = new FileReader();
+  reader.onload = ev => { ta.value = ev.target.result; run(ev.target.result); };
+  reader.readAsText(f);
+});
+ta.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); run(ta.value); }
+});
+
+// `dagr explain --html` embeds the records in the page itself: show them at once.
+(() => {
+  const el = document.getElementById('dagr-explain-data');
+  if (!el) return;
+  const text = el.textContent.trim();
+  document.getElementById('ta').value = text;
+  const label = el.getAttribute('data-label');
+  if (label) {
+    document.getElementById('sub').textContent = label;
+    document.title = label + ' · DAGR Buffer Explorer';
+  }
+  run(text);
+})();
+
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') return;
+  if (selIdx < 0) return;
+  if (e.key === 'ArrowLeft')  { e.preventDefault(); navigateByte(-1); }
+  if (e.key === 'ArrowRight') { e.preventDefault(); navigateByte(+1); }
+  if (e.key === 'ArrowUp')    { e.preventDefault(); if (selIdx > 0) { selPos = records[selIdx-1].start; selectRecord(selIdx-1, true); } }
+  if (e.key === 'ArrowDown')  { e.preventDefault(); if (selIdx < records.length-1) { selPos = records[selIdx+1].start; selectRecord(selIdx+1, true); } }
+});
+</script>
+</body>
+</html>

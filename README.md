@@ -52,6 +52,17 @@ the `docs` folder of `main`). No build step for the pages themselves.
   `dagr check` (schemas in `tools/evolve_schema.py`), and asserts that the readings and the
   verdicts agree. It needs a Dagr checkout from 2026-12-04 or later (the reference reader's
   handling of other schema versions). `--check` says whether the committed file is still what Dagr gives.
+- `compress.html` shows measured sizes: `python3 tools/build_compress.py` (Python 3.14+, for
+  zstd) writes `docs/data/compress.js` from the commit log of the Dagr checkout up to a pinned
+  commit, as JSON Lines and as a Dagr sink, whole, per record, with dictionaries and in blocks.
+  Its first panel is a small matcher in the page, an illustration with no gate.
+- `built.html` shows figures from Dagr's commit history: `python3 tools/build_history.py`
+  writes `docs/data/history.js` (dates, commit subjects, model names in co-author lines,
+  line counts; no author names or addresses), up to the same pinned commit.
+- `tools.html` shows the real output of Dagr's tools: `python3 tools/build_tools.py` runs
+  `dagr build / verify / explain / graph-explorer / sink-explorer / fuzz / git-tools` on
+  `tools/tools_schema.py`, writes `docs/data/tools.js` and copies the generated explorer pages
+  and sample files to `docs/demo/`. It needs a Rust toolchain. All three take `--check`.
 - `why.html` (chapter 1) has two illustrative panels and no gate: they show ideas, not a format.
 - From `flavours.html` on, the bytes on a page are written by Dagr's reference writer and
   explained by `dagr explain`. `tools/build_flavours.py` produces `docs/data/flavours.js`

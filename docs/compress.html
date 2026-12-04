@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Compression: what it buys and what it takes</title>
+<meta name="description" content="Why data is compressed, the two ideas every compressor is built from, what compression costs in time and in the ability to read a little of a lot, and how to compress a Dagr buffer or sink without giving up what the format was chosen for. With measured sizes of a real log as JSON and as Dagr. The seventeenth chapter of a guide to Dagr.">
+<link rel="icon" href="logo.png" type="image/png">
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<header class="top">
+  <div class="in">
+    <div class="crumbs"><a href="./"><img src="logo.png" alt="Dagr"></a><span>A guide to binary formats, and to Dagr</span><span class="draft">draft</span></div>
+    <p class="badge"><b>17</b> Chapter seventeen</p>
+    <h1>Compression: what it buys <em>and what it takes</em></h1>
+    <p class="lead">Much of the data that travels is compressed on the way, so the size of a format is rarely the size that is sent. A fair comparison has to include that. So does a fair account of compression: it is paid for in time, and it takes away some of the things a binary format was chosen for. This chapter is about what a compressor does, what it costs, and how to use one with Dagr without losing what Dagr gave you.</p>
+  </div>
+</header>
+<main>
+
+<h2>Why data is compressed at all</h2>
+<p>Data written for convenience repeats itself. A file of JSON records writes every field name in every record. A log writes the same few words on every line. A compressor is a program that finds such repetition and writes it more briefly, and a second program that undoes this exactly.</p>
+<p>It is a good bargain when bytes are dearer than processor time: on a slow connection, a metered one, or a disk that is filling up. It is general, too. One compressor works on any data and needs no schema.</p>
+
+<h2>Two ideas</h2>
+<p>Nearly every compressor in common use is built from two ideas, and neither is difficult.</p>
+<h3>Say "the same again"</h3>
+<p>The compressor remembers what it has already seen. When the next few characters have appeared before, it does not write them. It writes a note instead: go back this far, and copy this many. Text that has never been seen is written out as it is.</p>
+<p>Below is that first idea on its own. The marked parts are copies. Point at one to see where it is copied from, and change the text.</p>
+
+<div class="play" id="lz">
+  <div class="bar">
+    <label>try: <select name="sample" aria-label="a sample text">
+      <option value="json">three JSON records</option>
+      <option value="prose">a sentence</option>
+      <option value="noise">random letters</option>
+      <option value="run">one letter, many times</option>
+    </select></label>
+  </div>
+  <div class="stage">
+    <textarea name="text" aria-label="the text to compress" spellcheck="false"></textarea>
+    <h3 class="cap">What a compressor would write</h3>
+    <p class="lz" aria-label="the text, with copied parts marked"></p>
+  </div>
+  <div class="say" aria-live="polite"></div>
+</div>
+
+<ul>
+  <li><strong>The first record pays in full.</strong> Nothing has been seen yet, so there is nothing to copy. The saving begins with the second record.</li>
+  <li><strong>Names repeat and values do not.</strong> In the JSON sample, the copies are the field names and the punctuation around them. That is the part of a text format that a schema would have removed in the first place.</li>
+  <li><strong>Random data does not compress.</strong> A hash, a key, a signature, or data that is already compressed has no repetition to find.</li>
+</ul>
+
+<h3>Short codes for common things</h3>
+<p>The second idea is older. Morse code gives the letter E a single dot and Q four signals, because E is sent far more often. A compressor counts how often each byte and each kind of note occurs, and gives the common ones codes of a few bits and the rare ones longer codes. The count, or the table of codes made from it, travels in front of the data.</p>
+<p>The familiar names are these two ideas with different engineering. <strong>gzip</strong>, from the 1990s, is both of them with a memory of 32,000 bytes. <strong>zstd</strong> is a newer design with a far larger memory and a faster way of making the codes, and for the same size it is several times quicker in both directions. <strong>Brotli</strong>, common on the web, also arrives knowing a list of words that web pages tend to contain.</p>
+
+<h2>What it costs</h2>
+<ul>
+  <li><strong>Time, on both sides.</strong> Finding repetition means searching, and that is the slow half. Undoing it is quicker and still not free. For a service that sends many small messages, compressing them can be most of the work of sending them.</li>
+  <li><strong>Small messages gain little.</strong> A compressor learns from what came before, and a message of a hundred bytes has almost no before. Compressed alone, it can come out longer than it went in.</li>
+  <li><strong>Addresses.</strong> This is the cost that matters most to this guide, and the rest of the chapter is about it.</li>
+</ul>
+<p>Much of what the earlier chapters built depends on knowing where a thing is. A pointer says how many bytes away its target lies. A reader follows it and touches nothing else, which is how three fields are read out of a large file. A <a href="sink.html">sink</a> can be read from its end. A file can be mapped into memory and used where it lies.</p>
+<p>A compressed file has none of this. The byte you want is somewhere in the output of the decompressor, and the only way to reach it is to decompress everything before it. Whatever the format inside could do, the reader's work now grows with the size of the file.</p>
+
+<h2>How much does it save? One real log</h2>
+<p>The numbers below are measured, not estimated. The data is the commit history of Dagr's own repository: 815 entries, each with an identifier of 20 bytes, a time, a line of description, and three counts. It is written once as JSON Lines and once as a Dagr sink, and each is compressed in several ways.</p>
+
+<div class="play" id="sizes">
+  <div class="bar" role="group" aria-label="how the log is compressed">
+    <button type="button" data-view="whole" aria-pressed="true">the whole log at once</button>
+    <button type="button" data-view="each" aria-pressed="false">one record at a time</button>
+  </div>
+  <div class="stage">
+    <div class="meter"></div>
+  </div>
+  <div class="say" aria-live="polite"></div>
+</div>
+
+<ul>
+  <li><strong>As written, Dagr is a little under three fifths of the JSON.</strong> The names are gone, the numbers are short, and the identifier is 20 bytes where JSON needs 40 characters.</li>
+  <li><strong>Compressed as one file, the two are nearly the same size.</strong> The compressor removes from JSON what the schema removed from Dagr. What is left in both is the descriptions, which are prose, and the identifiers, which are random. No format and no compressor can do much about either. This is an honest limit: where data is mostly free text, compression closes most of the gap between formats.</li>
+  <li><strong>One record at a time, it is different.</strong> Switch the panel. Compressed alone, a JSON record shrinks a little, and a Dagr record gets <em>longer</em>, because it has no repetition left to find. Plain Dagr, with no compressor at all, is well below JSON that has been compressed record by record.</li>
+</ul>
+
+<h3>A dictionary, for small messages</h3>
+<p>There is a cure for the small message. Take a sample of typical messages, let the compressor work out what they have in common, and save that as a <strong>dictionary</strong>. Both sides keep a copy. Every message is then compressed as if the dictionary had come just before it, so even the first record finds its field names already seen.</p>
+<p>The second view of the panel shows it. With a dictionary, JSON one record at a time comes down to the size of plain Dagr. Dagr with a dictionary gains only a little more.</p>
+<p>A dictionary is a small schema arrived at by statistics. It has to be distributed to every reader, it has to be the same version on both sides, and it fits less well as the data changes over the months. A schema says the same things on purpose, and Dagr's tools check them for you (<a href="evolve.html">chapter 16</a>).</p>
+
+<h2>What was found on real systems</h2>
+<p>Two larger experiments with Dagr met these effects.</p>
+<h3>A stream of small events</h3>
+<p>The AT Protocol, which a number of social networks are built on, has a public stream of events: a post, a like, a follow, each a few hundred bytes. The widely used service that republishes this stream sends JSON and offers it compressed with zstd and a dictionary.</p>
+<p>The <a href="https://codeberg.org/mzaks/dagr/src/branch/main/spec/46-atproto-on-dagr.md">study of that stream as Dagr</a> found the same pattern as the panel above, on real traffic:</p>
+<ul>
+  <li>An event as plain Dagr was smaller than the same event as JSON compressed with the dictionary.</li>
+  <li>Compression was most of what the JSON service did for each event. Without it, the server's work per event was a small fraction.</li>
+  <li>The reader of plain Dagr can use an event where it lies. The reader of the compressed JSON has to decompress and then parse.</li>
+  <li>For a stored archive, where many events are compressed together, the two came out within a few percent of each other, as in the first view of the panel.</li>
+</ul>
+<p>So for a stream of small, mostly structured messages, there was nothing left to compress for. That is the best case, and it is common: events, measurements, requests and replies between services.</p>
+
+<h3>A long conversation, opened at its end</h3>
+<p>The second experiment stored the conversation threads of an AI assistant inside a code editor. A thread is a sink: each message is appended, and a long one runs to megabytes of text. Text compresses well, so the stored thread was compressed, as one piece.</p>
+<p>Measuring showed where the time went when a thread was opened. The editor shows the last screen of messages. The sink can be read from its end, so decoding those few messages took almost no time. Nearly all of the time was the decompressor working through the whole thread to reach them.</p>
+<p>The cure is to compress in <strong>blocks</strong>. The records are grouped, around a hundred kilobytes at a time, and each group is compressed on its own, with its length in front. A reader that wants the end of the thread reads the last block and decompresses only that.</p>
+<p>The panel below does this to the log from before. Choose how many records go into a block.</p>
+
+<div class="play" id="blocks">
+  <div class="bar">
+    <label>records in a block <input type="range" name="size" min="0" max="9" value="4" aria-label="records in a block"></label>
+    <b data-out="size"></b>
+  </div>
+  <div class="stage">
+    <div class="meter"></div>
+  </div>
+  <div class="say" aria-live="polite"></div>
+</div>
+
+<ul>
+  <li><strong>One block is the smallest file and the slowest to open.</strong> Move the slider to the right end. The file is as small as it gets, and reading the latest ten entries means decompressing all of it.</li>
+  <li><strong>Small blocks open instantly and compress badly.</strong> At the left end every record is its own block, which is the one-record-at-a-time case from before.</li>
+  <li><strong>In between, a small price buys most of both.</strong> With a few dozen records in a block, the file is some percent larger than the smallest, and the work of reading the end no longer depends on how long the log is.</li>
+  <li><strong>Appending stays appending.</strong> A new block goes after the last. Nothing that is already compressed is touched, where compressing a file as one piece means doing it all again on every save.</li>
+</ul>
+<p>In the editor, the blocked form was a few percent larger than the single piece, and opening a thread stopped depending on its length. Blocks work because a sink's records stand alone (<a href="sink.html">chapter 12</a>): any run of records is a complete small sink, so a block can be cut anywhere between two records.</p>
+
+<h2>Which way to compress</h2>
+<table>
+  <thead><tr><th></th><th>size</th><th>read a part</th><th>append</th><th>use in place</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">no compression</th><td>largest</td><td>yes</td><td>yes</td><td>yes</td></tr>
+    <tr><th scope="row">the whole file</th><td>smallest</td><td>no</td><td>compress it all again</td><td>no</td></tr>
+    <tr><th scope="row">each record</th><td>poor</td><td>yes</td><td>yes</td><td>one record at a time</td></tr>
+    <tr><th scope="row">each record, with a dictionary</th><td>good</td><td>yes</td><td>yes</td><td>one record at a time</td></tr>
+    <tr><th scope="row">in blocks</th><td>close to smallest</td><td>a block at a time</td><td>yes</td><td>a block at a time</td></tr>
+  </tbody>
+</table>
+<p>For a single graph, there is a further choice: compress only what is worth it. A graph's structure is already compact, and its bulk is usually a few large fields: a document's text, an image, a long list. Such a field can be stored as bytes that the program compressed itself, and the graph around it stays readable in place.</p>
+
+<h2>With Dagr, do you need it?</h2>
+<ul>
+  <li><strong>Measure the plain bytes first.</strong> For small structured messages, plain Dagr is often already below compressed JSON, and nothing more is needed.</li>
+  <li><strong>If the data is mostly text, compress,</strong> and expect about the size that compressed JSON would have had. What Dagr still gives you is on the other side of the decompressor: nothing to parse.</li>
+  <li><strong>If you read parts of it, compress in blocks,</strong> and pick the block size by what one reader usually wants.</li>
+  <li><strong>If it is mapped into memory or shared between programs, leave it alone.</strong> An aligned array (<a href="align.html">chapter 14</a>) or a shared buffer (<a href="shared.html">chapter 15</a>) is used at its address, and compressed data has none.</li>
+  <li><strong>Compare like with like.</strong> A table that sets compressed JSON beside plain Dagr flatters JSON, and one that sets plain JSON beside plain Dagr flatters Dagr. Dagr's own <a href="https://codeberg.org/mzaks/dagr/src/branch/main/benchmarks/proto_vs_dagr">benchmarks</a> report both sides plain and both compressed.</li>
+</ul>
+<p>Dagr itself has no compression built in. Blocks, dictionaries and the choice of compressor are the business of the program around it, as checksums are. What the format contributes is that its pieces can be cut apart and put together again without being decoded.</p>
+
+<div class="note">
+  <p><strong>What these panels are.</strong></p>
+  <ul>
+    <li>The first panel is a small program in this page that looks for the longest earlier copy of at least three characters. Real compressors search less thoroughly and add the second idea, the short codes, which the panel does not show.</li>
+    <li>The sizes in the other two panels are measured by a script in the guide's repository, with Dagr's reference writer, gzip at its usual level and zstd at level 3. The page only displays them. Dictionaries are 4,096 bytes, made from the first 400 records and measured on the remaining 415. Each block carries 4 bytes for its length.</li>
+    <li>It is one data set, and a text-heavy one. Yours will differ, which is the reason to measure.</li>
+  </ul>
+</div>
+
+<h2>Try it</h2>
+<ol>
+  <li>In the first panel, choose the JSON records and add a fourth by hand. How much of it has to be written out?</li>
+  <li>Choose the random letters. Why are there still one or two copies?</li>
+  <li>Type the same letter fifty times. A copy can start one character back and be longer than that. How does the reader make sense of it?</li>
+  <li>In the second panel, which of the bars would change if every description were twice as long? Which would not?</li>
+  <li>In the third panel, find the smallest block that makes the file less than a tenth larger than one block. How much has to be decompressed to read the latest ten entries?</li>
+</ol>
+
+<h2>What comes next</h2>
+<p>The guide has now described the whole format. Two chapters remain, and they are about how it came to exist. <a href="built.html">Chapter 18</a> is about how Dagr was built: specifications first, tests that compare bytes, and an AI doing most of the typing.</p>
+
+<nav class="chapters" data-here="compress.html" aria-label="Chapters"></nav>
+</main>
+
+<script src="guide.js"></script>
+<script src="data/compress.js"></script>
+<script>
+function num(n) { return String(n).replace(/\B(?=(\d{3})+$)/g, ","); }
+function meterRow(into, who, n, max, cls) {
+  var a = document.createElement("span"), t = document.createElement("span"), i = document.createElement("i"), c = document.createElement("span");
+  a.className = "who"; a.textContent = who; t.className = "track " + (cls || ""); i.style.width = Math.max(0.5, 100 * n / max) + "%";
+  c.className = "n"; c.textContent = num(n); t.appendChild(i); into.appendChild(a); into.appendChild(t); into.appendChild(c);
+}
+function meterHead(into, text) { var h = document.createElement("span"); h.className = "what"; h.textContent = text; into.appendChild(h); }
+
+// The first idea alone: the longest earlier copy of three characters or more, greedily.
+(function () {
+  var root = document.getElementById("lz"), text = root.querySelector("textarea"), out = root.querySelector(".lz"), say = root.querySelector(".say");
+  var SAMPLES = {
+    json: '{"name":"Ada","age":36,"role":"engineer"}\n{"name":"Grace","age":45,"role":"engineer"}\n{"name":"Alan","age":41,"role":"writer"}',
+    prose: "The reader reads what the writer wrote, and the writer writes what the reader can read.",
+    noise: "qzkvjxwpmbtryhgulcdnfoaeisRWQTKZMBXJ",
+    run: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  };
+  function parse(s) {
+    var tokens = [], i = 0, lit = "";
+    while (i < s.length) {
+      var best = 0, from = 0;
+      for (var j = 0; j < i; j++) {
+        var k = 0;
+        while (i + k < s.length && s[j + k] == s[i + k]) k++;
+        if (k >= best && k >= 3) { best = k; from = j; }
+      }
+      if (best) { if (lit) tokens.push({ lit: lit }); lit = ""; tokens.push({ at: i, from: from, len: best }); i += best; }
+      else lit += s[i++];
+    }
+    if (lit) tokens.push({ lit: lit });
+    return tokens;
+  }
+  function draw() {
+    var s = text.value.slice(0, 600), tokens = parse(s), copies = 0, copied = 0;
+    out.textContent = "";
+    var spans = [];
+    tokens.forEach(function (t) {
+      if (t.lit !== undefined) { for (var i = 0; i < t.lit.length; i++) { var c = document.createElement("span"); c.textContent = t.lit[i]; out.appendChild(c); spans.push(c); } return; }
+      copies++; copied += t.len;
+      var group = [];
+      for (var i = 0; i < t.len; i++) {
+        var c = document.createElement("span"); c.className = "copy"; c.textContent = s[t.at + i]; c.tabIndex = i ? -1 : 0;
+        out.appendChild(c); spans.push(c); group.push(c);
+        ["mouseenter", "focus", "click"].forEach(function (e) { c.addEventListener(e, function () { show(t, group); }); });
+      }
+    });
+    function show(t, group) {
+      spans.forEach(function (x) { x.classList.remove("on", "src"); });
+      group.forEach(function (x) { x.classList.add("on"); });
+      for (var i = t.from; i < Math.min(t.from + t.len, t.at); i++) spans[i].classList.add("src");
+      say.innerHTML = "<b>Go back " + (t.at - t.from) + ", copy " + t.len + ".</b> " + JSON.stringify(s.substr(t.at, t.len)) + " was seen " +
+        plural(t.at - t.from, "character") + " earlier" + (t.from + t.len > t.at ? ", and the copy runs into itself: the reader copies one character at a time, so by the time it needs a character it has just written it." : ".");
+    }
+    say.innerHTML = s.length ? "<b>" + plural(s.length, "character") + ":</b> " + (s.length - copied) + " written out, and " + plural(copies, "note") +
+      " standing for the other " + copied + "." + (copies ? " Point at a marked part." : " Nothing repeats, so there is nothing to save.") : "Type some text.";
+  }
+  var pick = root.querySelector("[name=sample]");
+  pick.addEventListener("change", function () { text.value = SAMPLES[pick.value]; draw(); });
+  text.addEventListener("input", draw);
+  text.value = SAMPLES.json; draw();
+})();
+
+// Measured sizes of one log, two formats, several ways of compressing.
+(function () {
+  var root = document.getElementById("sizes"), meter = root.querySelector(".meter"), say = root.querySelector(".say"), C = COMPRESS;
+  function pair(title, v, max) { meterHead(meter, title); meterRow(meter, "JSON Lines", v.json, max); meterRow(meter, "Dagr sink", v.dagr, max, "d"); }
+  function pct(a, b) { return Math.round(100 * a / b) + "%"; }
+  function draw(view) {
+    meter.textContent = "";
+    if (view == "whole") {
+      var max = C.raw.json;
+      pair("as written", C.raw, max); pair("the whole file, gzip", C.gzip, max); pair("the whole file, zstd", C.zstd, max);
+      say.innerHTML = "<b>All " + C.count + " records, in bytes.</b> Plain Dagr is " + pct(C.raw.dagr, C.raw.json) + " of plain JSON. After zstd it is " +
+        pct(C.zstd.dagr, C.zstd.json) + " of compressed JSON. Of Dagr's " + num(C.raw.dagr) + " bytes, " + num(C.text) + " are the descriptions and " + num(C.ids) + " the identifiers.";
+    } else {
+      var m = C.restRaw.json;
+      pair("as written", C.restRaw, m); pair("each record compressed alone", C.restEach, m); pair("each record, with a dictionary", C.restDict, m);
+      say.innerHTML = "<b>The last " + (C.count - C.train) + " records, each compressed on its own, in bytes.</b> The first " + C.train +
+        " were used to make the dictionaries. Plain Dagr, " + num(C.restRaw.dagr) + ", is below JSON compressed alone, " + num(C.restEach.json) +
+        ", and level with JSON compressed with a dictionary, " + num(C.restDict.json) + ".";
+    }
+  }
+  root.querySelectorAll("[data-view]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      root.querySelectorAll("[data-view]").forEach(function (o) { o.setAttribute("aria-pressed", o == b); });
+      draw(b.dataset.view);
+    });
+  });
+  draw("whole");
+})();
+
+// The same log compressed in blocks: the size of the file, and the work to read its end.
+(function () {
+  var root = document.getElementById("blocks"), meter = root.querySelector(".meter"), say = root.querySelector(".say"), C = COMPRESS;
+  var slider = root.querySelector("[name=size]"), label = root.querySelector("[data-out=size]"), whole = C.blocks[C.blocks.length - 1];
+  slider.max = C.blocks.length - 1;
+  function draw() {
+    var b = C.blocks[+slider.value], d = b.dagr;
+    label.textContent = b.whole ? "all " + C.count + " in one" : b.records;
+    meter.textContent = "";
+    meterHead(meter, "the file");
+    meterRow(meter, "plain", C.raw.dagr, C.raw.dagr, "d"); meterRow(meter, "one block", whole.dagr.total, C.raw.dagr, "d"); meterRow(meter, plural(d.blocks, "block"), d.total, C.raw.dagr, "x");
+    meterHead(meter, "decompressed to read the latest " + C.wanted);
+    meterRow(meter, "one block", whole.dagr.unpacked, C.raw.dagr, "d"); meterRow(meter, plural(d.blocks, "block"), d.unpacked, C.raw.dagr, "x");
+    var more = Math.round(1000 * (d.total / whole.dagr.total - 1)) / 10;
+    say.innerHTML = "<b>The Dagr sink in " + plural(d.blocks, "block") + " of " + (b.whole ? "all its" : "up to " + b.records) + " records, zstd, in bytes.</b> " +
+      (b.whole ? "The smallest file. To read the latest " + C.wanted + " entries, all " + num(d.unpacked) + " bytes are decompressed."
+        : "The file is " + more + "% larger than one block" + (d.total > C.raw.dagr ? ", and larger than no compression at all" : "") + ". To read the latest " + C.wanted + " entries, " +
+          num(d.read) + " bytes are fetched and " + num(d.unpacked) + " come out of the decompressor, however long the log grows.");
+  }
+  slider.addEventListener("input", draw); draw();
+})();
+</script>
+</body>
+</html>

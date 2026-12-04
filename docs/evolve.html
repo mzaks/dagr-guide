@@ -14,7 +14,7 @@
     <div class="crumbs"><a href="./"><img src="logo.png" alt="Dagr"></a><span>A guide to binary formats, and to Dagr</span><span class="draft">draft</span></div>
     <p class="badge"><b>16</b> Chapter sixteen</p>
     <h1>Change: when the schema <em>has to grow</em></h1>
-    <p class="lead">Every chapter so far had one schema, and the writer and the reader agreed on it. That holds on the day a program is first released and seldom after. Data stays in files for years, and programs are replaced one at a time. This last chapter is about changing a schema while data and programs made with the old one are still around.</p>
+    <p class="lead">Every chapter so far had one schema, and the writer and the reader agreed on it. That holds on the day a program is first released and seldom after. Data stays in files for years, and programs are replaced one at a time. This chapter is about changing a schema while data and programs made with the old one are still around.</p>
   </div>
 </header>
 <main>
@@ -221,14 +221,8 @@ Node("Paint", fields=[
   <li>You want to replace <code>price</code>, a whole number of cents, with a record of amount and currency. Using only changes from the safe group, describe the steps.</li>
 </ol>
 
-<h2>Where this leaves you</h2>
-<p>That is the whole of Dagr: one schema language, three containers, and a tool that keeps track of what you have promised.</p>
-<ul>
-  <li><strong>A graph</strong>, for a value that is built and then read, in four layouts you choose between for each type (chapters <a href="graphs.html">4</a> to <a href="tables.html">7</a>).</li>
-  <li><strong>A sink</strong>, for records that keep arriving (chapters <a href="sink.html">12</a> and <a href="attest.html">13</a>).</li>
-  <li><strong>A shared buffer</strong>, for memory that is changed where it lies (<a href="shared.html">chapter 15</a>).</li>
-</ul>
-<p>None of them is the best at everything, and the chapters tried to say where each loses. The next step is to write a schema of your own: the <a href="https://codeberg.org/mzaks/dagr">repository</a> has the tool, the specification and examples in every language Dagr generates.</p>
+<h2>What comes next</h2>
+<p>The format is now complete, and one subject has been left out of every comparison of sizes so far. Most data that travels is compressed on the way. <a href="compress.html">Chapter 17</a> is about what a compressor does, what it costs, and whether Dagr needs one.</p>
 
 <nav class="chapters" data-here="evolve.html" aria-label="Chapters"></nav>
 </main>

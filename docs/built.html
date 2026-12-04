@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How Dagr was built: a specification, golden bytes, and an AI</title>
+<meta name="description" content="Dagr generates code for ten languages and was written almost entirely with an AI coding agent. What made that workable: a written specification, files of golden bytes that every implementation must reproduce exactly, and tests that fail when a safety check is removed. With figures from the project's commit history, including how long a new language took. The eighteenth chapter of a guide to Dagr.">
+<link rel="icon" href="logo.png" type="image/png">
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<header class="top">
+  <div class="in">
+    <div class="crumbs"><a href="./"><img src="logo.png" alt="Dagr"></a><span>A guide to binary formats, and to Dagr</span><span class="draft">draft</span></div>
+    <p class="badge"><b>18</b> Chapter eighteen</p>
+    <h1>How Dagr was built: a specification, golden bytes, <em>and an AI</em></h1>
+    <p class="lead">A serialization format is a small idea and a large amount of work. The same rules have to be written out again for every language, for writing and for reading, and all of the copies have to agree to the byte. Dagr has ten of them. Nearly all of that code was typed by an AI coding agent, Claude Code, directed by one person. This chapter is about the method that made the result trustworthy, with figures taken from the project's history.</p>
+  </div>
+</header>
+<main>
+
+<h2>The problem with ten implementations</h2>
+<p>Dagr is a schema language and a set of code generators. From one schema it writes a library in Swift, Rust, TypeScript, Go, C++, C, Java, Mojo or Odin, and it has a reference implementation in Python. Each must write the same bytes for the same value, and read what any of the others wrote.</p>
+<p>Writing the tenth is not interesting work. It is the ninth again in different syntax, with the four layouts of <a href="flavours.html">chapter 5</a> multiplied by every kind of field, by optional and required, by several ways of reading. A person tires of it and starts to make mistakes. That is exactly the kind of work an AI agent is suited to, if there is a way to know that what it wrote is right.</p>
+<p>So the method is about that second half. Three things carry it.</p>
+
+<h2>One: write it down first</h2>
+<p>Nothing is built in Dagr before it is written down. The repository has a directory of numbered documents. Some are the specification of the format itself, each rule with its reason. The others are plans: before a new language is started, a document says what will be built in what order, which decisions are open, and how each step will be tested.</p>
+<p>This would be good practice with any team. With an AI it is a necessity, for a reason that is easy to overlook: <strong>the agent remembers nothing</strong>. Every working session starts from zero. What it knows about the project is what it can read at that moment. So the plan has a progress log at its end, kept up to date as the work proceeds, and a short file of standing instructions says what must never be got wrong and where each topic is written up.</p>
+<p>The documents are the project's memory. When the code and a numbered document disagree, that is treated as a defect in one of them and resolved, and not left as prose that has gone stale.</p>
+
+<h2>Two: golden bytes</h2>
+<p>A specification in English can be read two ways. Bytes cannot. So beside the documents there is a body of test cases, each a small schema, a value, and the exact bytes that value must become.</p>
+<ul>
+  <li><strong>A generated corpus.</strong> A script produces a schema for each combination that matters: each layout, each kind of field, optional and required, single and in lists. That is more than a thousand cases for graphs and some hundreds more for sinks and shared buffers.</li>
+  <li><strong>Every implementation writes every case</strong>, and the outputs are compared with each other, byte for byte. Each also reads what the others wrote.</li>
+  <li><strong>Committed goldens.</strong> For rules the corpus does not reach, there are files of bytes checked into the repository, written by the Python reference. Every language must read each one and write it again identically.</li>
+</ul>
+<p>The test is a comparison of bytes, and that makes it a good match for an AI. The answer is yes or no. It cannot be argued with, and nobody has to judge whether the output looks reasonable. When it fails, it says at which byte, which is usually enough to find the cause. And it turns "implement the format in Java" from a matter of judgement into a task with an end: the work is done when every case matches.</p>
+<p>Earlier chapters met this already. The panels in this guide are small writers in JavaScript, and each is checked in the same way against Dagr's reference before it is published.</p>
+
+<h2>Three: tests that test the tests</h2>
+<p>Identical bytes show that valid data is handled correctly. They say nothing about data that is not valid, and a reader in C or C++ that trusts a length it was given will read memory it should not.</p>
+<ul>
+  <li><strong>Sweeps.</strong> For each case, the buffer is cut short at every possible length, and every byte is replaced by several other values. The reader must answer each of these thousands of damaged buffers with an error or with a value, and never with a crash.</li>
+  <li><strong>Mutation checks.</strong> A script removes one safety check from the hand-written runtime, runs the tests, and puts it back. If the tests still pass, the check was not being tested, and that is reported as a failure. It is repeated for every check.</li>
+</ul>
+<p>The second of these matters more with an AI than without. An agent asked to make tests pass will sometimes write a test that cannot fail. A mutation check does not look at how a test reads. It looks at whether the test notices the fault.</p>
+
+<h2>What the history shows</h2>
+<p>The figures below are read from the repository's commits by a script. Choose the whole project or one of the four languages that were added most recently.</p>
+
+<div class="play" id="history">
+  <div class="bar" role="group" aria-label="what to show">
+    <button type="button" data-view="all" aria-pressed="true">the whole project</button>
+  </div>
+  <div class="stage">
+    <div class="meter"></div>
+    <ol class="steps"></ol>
+  </div>
+  <div class="say" aria-live="polite"></div>
+</div>
+
+<p>Read the times with some care.</p>
+<ul>
+  <li><strong>A commit's time is when work was recorded, not how long it took.</strong> Go's first commits fall within minutes of each other: the work was done before and committed in pieces. For Go, the history shows only that the whole port was recorded in one afternoon and evening.</li>
+  <li><strong>The others are spread out as they happened.</strong> C++ took about six days from its first commit to the end of its plan. C took a little over three. Java took about twenty-five hours by the clock, a night included, from the plan to the last step.</li>
+  <li><strong>The later ones were asked to do more.</strong> C++, C and Java each include the sweeps and mutation checks described above, and benchmarks against Protocol Buffers. The first languages did not have them at the start.</li>
+  <li><strong>The history is public only from July 2026.</strong> The format's design and the first two languages, Swift and Rust, are older than the commits.</li>
+</ul>
+<p>Each of these ports is several thousand lines of generator and several thousand of runtime library, tested on the whole corpus. That it now takes days is not because the agent types quickly, although it does. It is because by the fourth new language, the plan had a known shape, the tests existed, and the specification had been corrected by three earlier attempts to follow it.</p>
+
+<h2>What a new language finds</h2>
+<p>An implementation written from the specification is also a test of the specification, and of the older implementations.</p>
+<ul>
+  <li><strong>Rules that were never written down.</strong> Several byte-level rules were known only as "what the Swift and Rust writers happen to do". A new writer did something else that was also reasonable, the comparison failed, and the rule went into the document and a case into the goldens.</li>
+  <li><strong>Old bugs.</strong> While the C version of the shared buffer was being written, a fault turned up that C++, Rust and Swift all had: a program that splits into two processes kept using its parent's identity when taking a lock. Three implementations had agreed with each other and all were wrong.</li>
+  <li><strong>Blind tests.</strong> One stress test for torn reads could not fail, because the two fields it watched happened to be copied in a single step. Writing the same test for another language exposed it.</li>
+</ul>
+
+<h2>What the tests did not catch</h2>
+<p>An honest account has a list of these as well.</p>
+<ul>
+  <li><strong>Slow code that is correct.</strong> More than once, and in more than one language, the agent wrote a way of walking a list whose cost grew with the square of its length. Every byte matched. Benchmarks found it, not tests. A benchmark is now part of the plan for each language.</li>
+  <li><strong>Ideas that sounded right.</strong> Several optimizations were built, measured as slower, and taken out again. Nothing is kept on the strength of an argument. A change for speed comes with a measurement.</li>
+  <li><strong>Agreement in error.</strong> Golden bytes show that implementations agree. If the reference is wrong, they are all wrong together, as with the lock above. An independent reading of the specification is the only defence, and each new language is one.</li>
+</ul>
+<p>The pattern in what followed is the useful part: each of these became a test. A fault that is found is turned into a case that every language must pass from then on, so that it is found once.</p>
+
+<h2>Who does what</h2>
+<p>Almost every commit in the history names an AI model as co-author. That does not describe how the decisions were made.</p>
+<ul>
+  <li><strong>The person decides what Dagr is.</strong> Which layouts exist, what a default means, that a new language is worth having, and which of two designs to take when both work. Many of these are recorded with their date in the plans, so that a later session does not reopen them without new evidence.</li>
+  <li><strong>The person decides what counts as done.</strong> "Byte-identical on the whole corpus" and "no crash on any damaged buffer" are requirements set from outside. An agent asked to make them true can be checked. One asked to "write a good Java library" cannot.</li>
+  <li><strong>The agent does the breadth.</strong> One rule applied in ten languages and four layouts. A plan carried out step by step, with the tests run after each. Reading all of a specification again before each change, which no person does.</li>
+  <li><strong>The agent proposes, and is often wrong in an instructive way.</strong> A draft plan with its open questions listed is quick to produce and quick to correct.</li>
+</ul>
+<p>The same holds for this guide. Its text and panels were written with the same agent, under the same rule: a panel is published when its bytes match the reference.</p>
+
+<h2>What carries over</h2>
+<p>Little of this is special to serialization.</p>
+<ul>
+  <li><strong>Find the check that cannot be argued with.</strong> Bytes for a format. For another project it may be a reference implementation, recorded outputs, or a property that must always hold.</li>
+  <li><strong>Write down what is decided and why,</strong> where the next session will read it.</li>
+  <li><strong>Check the checks.</strong> Remove a safeguard and see whether anything notices.</li>
+  <li><strong>Measure.</strong> Correct and fast are separate claims, and only one of them is covered by tests.</li>
+</ul>
+<p>What changes with an AI is the price of thoroughness. A corpus of a thousand cases, a sweep over every damaged byte, a tenth implementation, a tool for looking inside a file: each was too much work to be worth it for one person, and is now a few days. The <a href="tools.html">last chapter</a> is about the tools that came out of that.</p>
+
+<div class="note">
+  <p><strong>What this panel is.</strong></p>
+  <ul>
+    <li>The numbers are read from the <a href="https://codeberg.org/mzaks/dagr">public repository</a> by a script in the guide's repository, up to one fixed commit. The page only displays them.</li>
+    <li>Times are the times of commits. The elapsed time shown is from the first step listed to the last.</li>
+    <li>"Generator" is the Python code that writes a language's library, and "runtime" the hand-written library code in that language that every generated library uses. Lines include comments and blank lines.</li>
+  </ul>
+</div>
+
+<h2>Try it</h2>
+<ol>
+  <li>Look at Java's steps. Which step followed the one before it most quickly, and what might the earlier one have made easy?</li>
+  <li>C was started with the shared buffer and Java with the reader. Find the first step of each. What might decide the order?</li>
+  <li>Compare the length of each plan with the size of what was built from it. Which language needed the longest plan?</li>
+  <li>Think of a project of your own. What would its golden bytes be?</li>
+  <li>A test passes before and after a safety check is removed. Name two different things that could mean.</li>
+</ol>
+
+<h2>What comes next</h2>
+<p><a href="tools.html">Chapter 19</a>, the last, returns to the question the guide began with. Text formats won on convenience: you can open them, search them, compare them. It shows the tools that give a binary format the same, and that were affordable to build for the reason this chapter gave.</p>
+
+<nav class="chapters" data-here="built.html" aria-label="Chapters"></nav>
+</main>
+
+<script src="guide.js"></script>
+<script src="data/history.js"></script>
+<script>
+(function () {
+  var H = HISTORY, root = document.getElementById("history"), bar = root.querySelector(".bar"), meter = root.querySelector(".meter");
+  var steps = root.querySelector(".steps"), say = root.querySelector(".say");
+  var MONTHS = ["", "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  function num(n) { return String(n).replace(/\B(?=(\d{3})+$)/g, ","); }
+  function head(text) { var h = document.createElement("span"); h.className = "what"; h.textContent = text; meter.appendChild(h); }
+  function row(who, n, max, cls) {
+    var a = document.createElement("span"), t = document.createElement("span"), i = document.createElement("i"), c = document.createElement("span");
+    a.className = "who"; a.textContent = who; t.className = "track " + (cls || ""); i.style.width = Math.max(0.5, 100 * n / max) + "%";
+    c.className = "n"; c.textContent = num(n); t.appendChild(i); meter.appendChild(a); meter.appendChild(t); meter.appendChild(c);
+  }
+  function span(a, b) {
+    var h = (new Date(b) - new Date(a)) / 36e5;
+    return h < 48 ? Math.round(h) + " hours" : Math.round(h / 24 * 10) / 10 + " days";
+  }
+  function when(iso) { return +iso.slice(8, 10) + " " + MONTHS[+iso.slice(5, 7)] + ", " + iso.slice(11, 16); }
+  function all() {
+    meter.textContent = ""; steps.textContent = "";
+    var max = Math.max.apply(null, H.months.map(function (m) { return m[1]; }));
+    head("commits in each month of 2026");
+    H.months.forEach(function (m) { row(MONTHS[+m[0].slice(5)], m[1], max); });
+    var top = H.models[0][1];
+    head("commits naming a model as co-author");
+    H.models.forEach(function (m) { row(m[0], m[1], top, "d"); });
+    say.innerHTML = "<b>" + num(H.commits) + " commits, " + num(H.withClaude) + " of them with an AI model named as co-author.</b> " + H.specs +
+      " numbered documents of " + num(H.specLines) + " lines, " + num(H.generatorLines) + " lines of generators for " + H.targets.length +
+      " languages, " + H.testGenerators + " scripts that generate tests, " + H.conformance + " committed files of golden bytes.";
+  }
+  function port(p) {
+    meter.textContent = ""; steps.textContent = "";
+    var max = Math.max(p.generator, p.runtime, p.planLines);
+    head("lines"); row("the plan", p.planLines, max, "x"); row("generator", p.generator, max); row("runtime", p.runtime, max, "d");
+    p.steps.forEach(function (s) {
+      var li = document.createElement("li"), b = document.createElement("b");
+      li.className = "ok"; b.textContent = when(s.when) + ". "; li.appendChild(b); li.appendChild(document.createTextNode(s.subject)); steps.appendChild(li);
+    });
+    var a = p.steps[0].when, z = p.steps[p.steps.length - 1].when;
+    say.innerHTML = "<b>" + p.name + ": " + plural(p.steps.length, "commit") + " over " + span(a, z) + " of the clock,</b> from " + when(a) + " to " + when(z) +
+      ". Each line is the subject of a commit, as it was written at the time.";
+  }
+  var views = { all: all };
+  H.ports.forEach(function (p) {
+    var b = document.createElement("button"); b.type = "button"; b.dataset.view = p.key; b.textContent = p.name; b.setAttribute("aria-pressed", "false");
+    bar.appendChild(b); views[p.key] = function () { port(p); };
+  });
+  bar.addEventListener("click", function (e) {
+    var b = e.target.closest("button"); if (!b) return;
+    bar.querySelectorAll("button").forEach(function (o) { o.setAttribute("aria-pressed", o == b); });
+    views[b.dataset.view]();
+  });
+  all();
+})();
+</script>
+</body>
+</html>

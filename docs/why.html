@@ -46,12 +46,24 @@
 <p>That is the whole advantage in miniature: smaller, and less work to read. The rest of this guide is about what it takes to keep that advantage for data more interesting than one number.</p>
 
 <h2>What text is good at</h2>
-<p>A guide to binary formats should say this early: text formats are good, and for most data they are the right choice.</p>
+<p>A guide to binary formats should say this early: text formats are good, and for most data they are the right choice. The reason is one word, convenience, and it is convenience for people more than for programs.</p>
 <ul>
-  <li><strong>You can read them.</strong> Open the file and there is your data. No tool, no schema, no guide.</li>
-  <li><strong>Everything understands them.</strong> Every language reads JSON. Every editor opens it, every search tool searches it.</li>
+  <li><strong>You can read them.</strong> Open the file and there is your data. When something goes wrong, the first tool you need is a text editor, and you already have one.</li>
+  <li><strong>You can write them by hand.</strong> A test case, a configuration, a request typed into a terminal to see what comes back.</li>
+  <li><strong>Everything understands them.</strong> Every language reads JSON. Every editor opens it, every search tool searches it, every version control system can show what changed.</li>
   <li><strong>They are forgiving to change.</strong> Add a field and old programs mostly carry on.</li>
 </ul>
+<p>This is a large part of why the web's own protocols spread as they did. A request to a web server was a few lines of text, and anyone could type one and read the answer. Nothing had to be installed to understand what was going on.</p>
+
+<h3>And then it has to be fast</h3>
+<p>Once a text format is everywhere, its cost is everywhere too, and a great deal of work goes into reducing it afterwards.</p>
+<ul>
+  <li><strong>Parsers of remarkable ingenuity.</strong> There are JSON parsers that examine sixty-four characters at a time with the processor's vector instructions, to find the quotes and brackets faster.</li>
+  <li><strong>Compression on nearly every connection</strong>, to take out again the repetition that writing every name in every record put in. <a href="compress.html">Chapter 17</a> is about what that costs.</li>
+  <li><strong>Binary underneath.</strong> The newer versions of the web's protocol are binary. The text is still what people see, because the tools show it that way.</li>
+</ul>
+<p>That last point is the one this guide builds on. What makes text convenient is that the tools for it already exist. A binary format with good tools can be opened, searched, compared and merged as well, and <a href="tools.html">chapter 19</a> shows the ones Dagr has. Speed added to a text format afterwards has limits that a format designed for it does not.</p>
+
 <p>Binary formats pay when one of these starts to hurt:</p>
 <ul>
   <li><strong>Size</strong>, when there is a great deal of data, or a slow or costly connection.</li>
@@ -93,7 +105,7 @@
   <li><strong>Which value is this?</strong> A record has fields, and the reader must tell the name from the age. <a href="records.html">Chapter 3</a>.</li>
   <li><strong>How does one thing refer to another?</strong> Real data is not a list of records. Things contain and point at other things. <a href="graphs.html">Chapter 4</a>.</li>
 </ol>
-<p>After that the guide turns to Dagr itself: the four layouts it offers for a record and why there are four (chapters <a href="flavours.html">5</a> to <a href="tables.html">7</a>), choices and lists (<a href="kinds.html">8</a> and <a href="lists.html">9</a>), data with no fixed shape (<a href="values.html">10</a>), data that must be trusted (<a href="token.html">11</a>), data that never ends (<a href="sink.html">12</a>) and can prove it was not changed (<a href="attest.html">13</a>), data for processors that are particular about addresses (<a href="align.html">14</a>), memory that two programs share (<a href="shared.html">15</a>), and what happens when a schema has to change (<a href="evolve.html">16</a>).</p>
+<p>After that the guide turns to Dagr itself: the four layouts it offers for a record and why there are four (chapters <a href="flavours.html">5</a> to <a href="tables.html">7</a>), choices and lists (<a href="kinds.html">8</a> and <a href="lists.html">9</a>), data with no fixed shape (<a href="values.html">10</a>), data that must be trusted (<a href="token.html">11</a>), data that never ends (<a href="sink.html">12</a>) and can prove it was not changed (<a href="attest.html">13</a>), data for processors that are particular about addresses (<a href="align.html">14</a>), memory that two programs share (<a href="shared.html">15</a>), and what happens when a schema has to change (<a href="evolve.html">16</a>). The last three chapters step back: what compression adds and takes away (<a href="compress.html">17</a>), how Dagr was built with an AI and tests that compare bytes (<a href="built.html">18</a>), and the tools that make a binary format as convenient as text (<a href="tools.html">19</a>).</p>
 <p>Along the way Dagr is set next to the formats you may already know: JSON, CBOR, Protocol Buffers, FlatBuffers, Cap'n Proto. The aim is to show what each one chose, and where each is the better choice.</p>
 
 <div class="note">

@@ -19,7 +19,10 @@ var CHAPTERS = [
   ["A log that proves its own history", "attest.html"],
   ["Alignment: where exactly the bytes sit", "align.html"],
   ["SharedBuffer: memory two programs share", "shared.html"],
-  ["Change: when the schema has to grow", "evolve.html"]
+  ["Change: when the schema has to grow", "evolve.html"],
+  ["Compression: what it buys and what it takes", "compress.html"],
+  ["How Dagr was built: a specification, golden bytes, and an AI", "built.html"],
+  ["Tools: making binary as convenient as text", "tools.html"]
 ];
 (function () {
   var nav = document.querySelector("nav.chapters");
