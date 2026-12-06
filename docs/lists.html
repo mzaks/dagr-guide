@@ -63,6 +63,23 @@
   <li><strong>The formats built for tables of data</strong> have had this for a long time. Apache Arrow keeps a bit per position apart from the values. Parquet also leaves the missing values out, which is what Dagr does.</li>
 </ul>
 
+<h2>No list, or an empty one</h2>
+<p>There is one more thing a list can be besides full or partly empty: not there at all. A playlist with no songs in it is a playlist. A user who never made a playlist has none. If a field is optional, those are two different facts, and Dagr keeps them apart.</p>
+<ul>
+  <li><strong>A list that is not there takes no bytes.</strong> It is left out like any other optional field (<a href="packed.html">chapter 6</a>), and the reader learns that it is absent.</li>
+  <li><strong>An empty list is written.</strong> In the layout of this chapter it is three bytes: the field's tag, a length, and a count of zero.</li>
+  <li><strong>Reading and writing again changes neither.</strong> A program that loads data and saves it must not turn "none" into "empty" on the way, or the other way round. Every implementation is tested on this, with the absent, the empty and the filled list side by side.</li>
+  <li><strong>A required list is always there</strong>, so the question only comes up for optional ones.</li>
+  <li><strong>How you say it depends on the language.</strong> Where a list can be missing as a value, that is how it reads: <code>None</code> against <code>[]</code> in Python, an empty <code>optional</code> in C++. In Rust and Swift the field reads as a plain list in both cases, with a second question next to it, <code>has_songs()</code>, and <code>clear_songs()</code> to take the list away again.</li>
+</ul>
+
+<h3>The same elsewhere</h3>
+<ul>
+  <li><strong>JSON</strong> has both: a key that is missing, and a key with <code>[]</code>. Many programs treat them alike, which is where the trouble starts.</li>
+  <li><strong>Protocol Buffers</strong> cannot tell them apart. A repeated field with no elements writes nothing, and a reader sees an empty list either way.</li>
+  <li><strong>FlatBuffers and Cap'n Proto</strong> can: the list is reached by a pointer, and a pointer can be missing while a list of length zero is still a list.</li>
+</ul>
+
 <h2>Lists of mixed elements</h2>
 <p>The last chapter ended with unions: a value that is one of several kinds. Put those in a list and you have something schemas usually cannot say: a list whose elements are not all of one type, and are typed all the same. A column of a spreadsheet is the everyday example.</p>
 
@@ -126,6 +143,7 @@
   <li>In the column panel, make every cell a text. What do the headers look like, and what would a list of plain texts have saved?</li>
   <li>Still in the column panel, find the cell whose value takes the most bytes for the least information. (Try <code>0.1</code>.)</li>
   <li>Turn gaps off in the column panel with no empty cell in it. Which byte disappears besides the bits, and why was it needed?</li>
+  <li>An address book has an optional list of phone numbers. Name one person for whom the list should be empty and one for whom it should be absent. What would a program do differently for the two?</li>
 </ol>
 
 <h2>What comes next</h2>
