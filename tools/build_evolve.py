@@ -22,6 +22,7 @@ OUT = os.path.join(os.path.dirname(HERE), "docs", "data", "evolve.js")
 
 def build():
     import evolve_schema as es
+    from dagr import __version__ as dagr_version
     from dagr.cli import _print_report
     from dagr.ir import library_to_ir
     from dagr.receipt import build_receipt, compare_libraries
@@ -119,7 +120,7 @@ def build():
     assert tuple(black[k] for k in "rgba") == es.COLORS["black"]
 
     receipt = build_receipt(library_to_ir("Shop", [es.product("packed")], wire_format_version=1),
-                            tool_version="dagr 2026.11.9", generated_at="2026-12-04T09:00:00Z", command="dagr build")
+                            tool_version="dagr " + dagr_version, generated_at="2026-12-04T09:00:00Z", command="dagr build")
     return {"layouts": list(es.LAYOUTS), "changes": [[c[0], c[1]] for c in es.CHANGES], "entries": entries,
             "paints": paints, "paintBefore": older.hex(),
             "black": black, "receipt": receipt}

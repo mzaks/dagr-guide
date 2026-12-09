@@ -2702,7 +2702,7 @@ var EVOLVE = {
    "command": "dagr build",
    "generated_at": "2026-12-04T09:00:00Z",
    "host": null,
-   "tool_version": "dagr 2026.11.9"
+   "tool_version": "dagr 2026.12.0"
   },
   "receipt_version": 1,
   "targets": []
